@@ -9,3 +9,6 @@ serviceAccount*.json
 # firebase CLI / emulator logs
 firebase-debug.log
 .firebase/
+
+# nextjs build output
+.next/
