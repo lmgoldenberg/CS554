@@ -119,7 +119,7 @@ export async function build_posts(startIndex = 0, prevArr = []){
     }
     let cve_obj = await get_post_by_cve_id(processed_cve_info.cve_id)
     if(cve_obj !== null){
-      await update_cve_info(cve_obj.id, processed_cve_info)
+      await update_cve_info(cve_obj._id, processed_cve_info)
       cves_updated++
     }else{
       let new_post = {
@@ -269,7 +269,7 @@ export async function build_posts_lite(){
     }
     let cve_obj = await get_post_by_cve_id(processed_cve_info.cve_id)
     if(cve_obj !== null){
-      await update_cve_info(cve_obj.id, processed_cve_info)
+      await update_cve_info(cve_obj._id, processed_cve_info)
       cves_updated++
     }else{
       let new_post = {
