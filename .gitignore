@@ -1,1 +1,14 @@
 **/node_modules/
+
+# local secrets: never commit
+.env
+.env*.local
+*-firebase-adminsdk-*.json
+serviceAccount*.json
+
+# firebase CLI / emulator logs
+firebase-debug.log
+.firebase/
+
+# nextjs build output
+.next/
