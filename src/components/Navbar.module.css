@@ -1,0 +1,83 @@
+.topbar {
+  height: 64px;
+  background: #ffffff;
+  border-bottom: 1px solid #e8ece9;
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brandRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brandLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 800;
+  font-size: 18px;
+  letter-spacing: -0.5px;
+  color: #253c34;
+  text-decoration: none;
+}
+
+.brandBadge {
+  width: 30px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  background: #24755b;
+  border-radius: 7px;
+}
+
+.crumbSep {
+  color: #b7c2bc;
+}
+
+.crumbCurrent {
+  font-size: 12px;
+  font-weight: 600;
+  color: #586b5f;
+}
+
+.navLinks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.navButton {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 13px;
+  border-radius: 6px;
+  border: 1px solid #dfe6e1;
+  background: #ffffff;
+  color: #253c34;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.navButton:hover {
+  background: #f3f7f4;
+  border-color: #bcd0c2;
+}
+
+.navButtonActive {
+  background: #edf5f0;
+  border-color: #c5ddd0;
+  color: #24755b;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    padding: 0 16px;
+  }
+}

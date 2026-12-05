@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BUILTIN_CVE_CATALOG,
+  SAMPLE_LOG_PAYLOAD,
+  analyzeLogs,
+  compareVersions
+} from '../logs/analyze.js';
+
+const runSingle = (name, version, os = 'Ubuntu 22.04') =>
+  analyzeLogs(
+    {
+      assets: [{ hostname: 'prod-1', os, software: [{ name, version }] }]
+    },
+    BUILTIN_CVE_CATALOG
+  );
+
+test('OpenSSH remote execution bounds and OS requirements', () => {
+  assert.ok(runSingle('OpenSSH', '8.5p1').findings.some((x) => x.cveId === 'CVE-2024-6387'));
+  assert.ok(runSingle('OpenSSH', '9.7p1').findings.some((x) => x.cveId === 'CVE-2024-6387'));
+  assert.ok(!runSingle('OpenSSH', '9.8p1').findings.some((x) => x.cveId === 'CVE-2024-6387'));
+  assert.ok(
+    !runSingle('OpenSSH', '9.2p1', 'Windows').findings.some((x) => x.cveId === 'CVE-2024-6387')
+  );
+});
+
+test('version comparison treats minor versions numerically and normalizes p-releases', () => {
+  assert.ok(compareVersions('9.10', '9.8') > 0);
+  assert.equal(compareVersions('9.8p1', '9.8.1'), 0);
+});
+
+test('XZ Utils matches only affected versions', () => {
+  assert.equal(runSingle('XZ Utils', '5.6.1').findings.length, 1);
+  assert.equal(runSingle('XZ Utils', '5.4.6').findings.length, 0);
+});
+
+test('Log4j range and bounded risk score', () => {
+  assert.equal(runSingle('Log4j', '2.14.1').riskScore, 100);
+  assert.equal(runSingle('Log4j', '2.17.1').findings.length, 0);
+});
+
+test('unknown products are reported as unassessed with null risk score', () => {
+  const result = runSingle('UnknownApp', '1.0');
+  assert.equal(result.riskScore, null);
+  assert.equal(result.unmatched.length, 1);
+  assert.equal(result.unmatched[0].software, 'UnknownApp');
+});
+
+test('malformed or excessive inventories are rejected', () => {
+  assert.throws(() => analyzeLogs({}, BUILTIN_CVE_CATALOG), { status: 400 });
+  assert.throws(() => analyzeLogs({ assets: [] }, BUILTIN_CVE_CATALOG), { status: 400 });
+  assert.throws(
+    () =>
+      analyzeLogs(
+        { assets: [{ hostname: 'a', os: 'Linux', software: [{ name: 'curl', version: 8 }] }] },
+        BUILTIN_CVE_CATALOG
+      ),
+    { status: 400 }
+  );
+  assert.throws(() => analyzeLogs({ assets: Array(501).fill({}) }, BUILTIN_CVE_CATALOG), {
+    status: 400
+  });
+});
+
+test('duplicates cannot inflate findings and results sort descending by CVSS score', () => {
+  const result = analyzeLogs(
+    {
+      assets: [
+        {
+          hostname: 'a',
+          os: 'Ubuntu',
+          software: [
+            { name: 'Log4j', version: '2.14.1' },
+            { name: 'Log4j', version: '2.14.1' },
+            { name: 'OpenSSH', version: '9.2p1' }
+          ]
+        }
+      ]
+    },
+    BUILTIN_CVE_CATALOG
+  );
+  assert.equal(result.findings.length, 3);
+  assert.equal(result.findings[0].score, 10);
+});
+
+test('sample log payload yields expected findings and unassessed OpenSSL entry', () => {
+  const result = analyzeLogs(SAMPLE_LOG_PAYLOAD, BUILTIN_CVE_CATALOG);
+  assert.equal(result.assetsCount, 2);
+  assert.equal(result.riskScore, 100);
+  assert.equal(result.unmatched.length, 1);
+  assert.equal(result.unmatched[0].software, 'OpenSSL');
+  assert.ok(result.findings.some((f) => f.cveId === 'CVE-2021-44228'));
+  assert.ok(result.findings.some((f) => f.cveId === 'CVE-2023-38545'));
+});
