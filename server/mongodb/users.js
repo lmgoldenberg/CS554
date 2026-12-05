@@ -36,3 +36,19 @@ export async function get_user_by_firebase_uid(uid){
   user._id = user._id.toString()
   return user
 }
+
+//turns watchlist email notifications on or off, returns null if the user does not exist
+export async function update_user_notifications(_id, notificationEnabled){
+  if(typeof notificationEnabled !== 'boolean'){
+    throw {status: 400, error: 'notificationEnabled must be true or false'}
+  }
+  const usersCollection = await users()
+  const user = await usersCollection.findOneAndUpdate(
+    {_id: new ObjectId(_id)},
+    {$set: {notificationEnabled, lastUpdatedAt: new Date()}},
+    {returnDocument: 'after'}
+  )
+  if(user === null) return null
+  user._id = user._id.toString()
+  return user
+}
