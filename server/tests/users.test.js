@@ -1,10 +1,10 @@
 import {test, beforeEach, after} from 'node:test';
 import assert from 'node:assert/strict';
-import {requireUser, requireAdmin} from '../firebase/authHelpers.js';
+import {requireUser, requireAdmin, requireAuth} from '../firebase/authHelpers.js';
 import {users} from '../mongodb/mongoCollections.js';
 import {closeConnection} from '../mongodb/mongoConnections.js';
-import {sync_user, get_user_by_id} from '../mongodb/users.js';
-import {clearEmulatorUsers, createTestUser} from './helpers/emulator.js';
+import {sync_user, get_user_by_id, update_user_notifications} from '../mongodb/users.js';
+import {clearEmulatorUsers, createTestUser, createGoogleTestUser} from './helpers/emulator.js';
 
 const alice = {uid: 'alice-uid', email: 'alice@test.com', name: 'Alice'}
 
@@ -69,4 +69,42 @@ test('requireAdmin rejects regular users and accepts admins', async () => {
   await usersCollection.updateOne({firebaseUid: uid}, {$set: {role: 0}})
   const user = await requireAdmin('Bearer ' + idToken)
   assert.equal(user.firebaseUid, uid)
+})
+
+test('turning notifications off saves it and updates lastUpdatedAt', async () => {
+  const created = await sync_user(alice)
+  assert.equal(created.notificationEnabled, true)
+  const usersCollection = await users()
+  const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+  await usersCollection.updateOne({firebaseUid: 'alice-uid'}, {$set: {lastUpdatedAt: lastWeek}})
+
+  const updated = await update_user_notifications(created._id, false)
+  assert.equal(updated.notificationEnabled, false)
+  assert.ok(updated.lastUpdatedAt > lastWeek)
+  assert.equal(updated.role, 1)
+  assert.equal((await get_user_by_id(created._id)).notificationEnabled, false)
+})
+
+test('notificationEnabled must be a boolean', async () => {
+  const {_id} = await sync_user(alice)
+  await assert.rejects(update_user_notifications(_id, 'false'), {status: 400})
+  await assert.rejects(update_user_notifications(_id, undefined), {status: 400})
+  assert.equal((await get_user_by_id(_id)).notificationEnabled, true)
+})
+
+test('updating an unknown user returns null', async () => {
+  assert.equal(await update_user_notifications('000000000000000000000000', false), null)
+})
+
+test('signing in with Google creates a user with their Google name', async () => {
+  const {idToken} = await createGoogleTestUser('gina@gmail.com', 'Gina Google')
+  const decodedToken = await requireAuth('Bearer ' + idToken)
+  assert.equal(decodedToken.firebase.sign_in_provider, 'google.com')
+
+  const {_id} = await sync_user(decodedToken)
+  const user = await requireUser('Bearer ' + idToken)
+  assert.equal(user._id, _id)
+  assert.equal(user.username, 'Gina Google')
+  assert.equal(user.email, 'gina@gmail.com')
+  assert.equal(user.role, 1)
 })

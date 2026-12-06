@@ -1,0 +1,131 @@
+/* #78AFCC is the main color; the darker shades keep text readable */
+:root {
+  --accent: #78AFCC;
+  --accent-hover: #5E9BBB;
+  --accent-dark: #2B6A8C;
+  --accent-light: #EAF3F8;
+  --text: #1B2A33;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #f5f6f7;
+}
+
+.navbar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 1.5rem;
+  background: white;
+  border-bottom: 1px solid #ddd;
+}
+
+.navbar a:not(.button) {
+  font-weight: bold;
+  text-decoration: none;
+  color: inherit;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.button {
+  text-decoration: none;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: white;
+  color: var(--accent-dark);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--accent-light);
+}
+
+.button.primary {
+  background: var(--accent);
+  color: var(--text);
+}
+
+.button.primary:hover {
+  background: var(--accent-hover);
+}
+
+main {
+  padding: 1rem 1.5rem;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 20rem;
+}
+
+form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+form input {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #ccd5db;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+}
+
+form input:focus {
+  outline: none;
+  border-color: var(--accent-dark);
+  box-shadow: 0 0 0 3px var(--accent-light);
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  max-width: 20rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #f1aeb5;
+  border-radius: 6px;
+  background: #f8d7da;
+  color: #842029;
+}
+
+.error::before {
+  content: "!";
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: #842029;
+  color: white;
+  font-weight: bold;
+}
+
+.button.google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 20rem;
+  margin-top: 0.75rem;
+}
