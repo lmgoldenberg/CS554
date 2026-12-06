@@ -71,6 +71,28 @@ form {
   max-width: 20rem;
 }
 
+form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+form input {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #ccd5db;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+}
+
+form input:focus {
+  outline: none;
+  border-color: var(--accent-dark);
+  box-shadow: 0 0 0 3px var(--accent-light);
+}
+
 .error {
   display: flex;
   align-items: center;
