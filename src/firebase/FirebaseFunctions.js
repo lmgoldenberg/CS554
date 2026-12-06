@@ -1,5 +1,5 @@
 import {createUserWithEmailAndPassword, updateProfile} from 'firebase/auth';
-import {auth} from './FirebaseConfig';
+import {auth} from './FirebaseConfig.js';
 
 //creates or updates the signed in user in our database
 async function syncUser(){
