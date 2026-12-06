@@ -3,6 +3,7 @@
 import {useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {doSignInWithEmailAndPassword, getErrorMessage} from '@/firebase/FirebaseFunctions';
+import SocialSignIn from '@/components/SocialSignIn';
 
 export default function SignIn(){
   const [error, setError] = useState('')
@@ -29,6 +30,7 @@ export default function SignIn(){
         <label>Password <input name='password' type='password' autoComplete='current-password' required /></label>
         <button type='submit'>Sign in</button>
       </form>
+      <SocialSignIn setError={setError} />
     </main>
   )
 }

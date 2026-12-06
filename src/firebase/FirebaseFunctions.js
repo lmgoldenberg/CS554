@@ -1,6 +1,7 @@
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  GoogleAuthProvider,
   signOut,
   updateProfile
 } from 'firebase/auth';
@@ -30,6 +31,11 @@ export async function doSignInWithEmailAndPassword(email, password){
   await syncUser()
 }
 
+export async function doSocialSignIn(){
+  await signInWithPopup(auth, new GoogleAuthProvider())
+  await syncUser()
+}
+
 export async function doSignOut(){
   await signOut(auth)
 }
@@ -44,7 +50,9 @@ const errorMessages = {
   'auth/weak-password': 'Password must be at least 6 characters',
   'auth/invalid-email': 'Please enter a valid email address',
   'auth/too-many-requests': 'Too many attempts, please try again later',
-  'auth/network-request-failed': 'Could not reach the server, check your connection'
+  'auth/network-request-failed': 'Could not reach the server, check your connection',
+  'auth/popup-blocked': 'Allow pop-ups for this site to sign in with Google',
+  'auth/account-exists-with-different-credential': 'An account with this email already exists, sign in with your password'
 }
 
 //turns a firebase error code into a message users can read
