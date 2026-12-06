@@ -1,16 +1,16 @@
 'use client';
 
 import {useState} from 'react';
+import {useRouter} from 'next/navigation';
 import {doCreateUserWithEmailAndPassword} from '@/firebase/FirebaseFunctions.js';
 
 export default function SignUp(){
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
+  const router = useRouter()
 
   async function handleSignUp(e){
     e.preventDefault()
     setError('')
-    setMessage('')
     const {displayName, email, passwordOne, passwordTwo} = e.target.elements
     if(passwordOne.value !== passwordTwo.value){
       setError('Passwords do not match')
@@ -18,7 +18,8 @@ export default function SignUp(){
     }
     try{
       await doCreateUserWithEmailAndPassword(email.value, passwordOne.value, displayName.value)
-      setMessage(`Account created for ${email.value}`)
+      // redirect to sign in page
+      router.push('/signin')
     }catch(e){
       setError(e.message)
     }
@@ -28,7 +29,6 @@ export default function SignUp(){
     <main>
       <h1>Sign up</h1>
       {error && <p role='alert'>{error}</p>}
-      {message && <p>{message}</p>}
       <form onSubmit={handleSignUp}>
         <label>Name <input name='displayName' required /></label>
         <label>Email <input name='email' type='email' required /></label>
