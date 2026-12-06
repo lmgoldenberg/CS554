@@ -1,3 +1,12 @@
+/* #78AFCC is the main color; the darker shades keep text readable */
+:root {
+  --accent: #78AFCC;
+  --accent-hover: #5E9BBB;
+  --accent-dark: #2B6A8C;
+  --accent-light: #EAF3F8;
+  --text: #1B2A33;
+}
+
 body {
   margin: 0;
   font-family: system-ui, sans-serif;
@@ -30,21 +39,25 @@ body {
 .button {
   text-decoration: none;
   padding: 0.5rem 1rem;
-  border: 1px solid #0b57d0;
+  border: 1px solid var(--accent);
   border-radius: 999px;
   background: white;
-  color: #0b57d0;
+  color: var(--accent-dark);
   font: inherit;
   cursor: pointer;
 }
 
 .button:hover {
-  background: #e8f0fe;
+  background: var(--accent-light);
 }
 
 .button.primary {
-  background: #0b57d0;
-  color: white;
+  background: var(--accent);
+  color: var(--text);
+}
+
+.button.primary:hover {
+  background: var(--accent-hover);
 }
 
 main {
