@@ -33,3 +33,21 @@ export async function doSignInWithEmailAndPassword(email, password){
 export async function doSignOut(){
   await signOut(auth)
 }
+
+// error mappings
+
+const errorMessages = {
+  'auth/invalid-credential': 'Incorrect email or password',
+  'auth/wrong-password': 'Incorrect email or password',
+  'auth/user-not-found': 'Incorrect email or password',
+  'auth/email-already-in-use': 'An account with this email already exists',
+  'auth/weak-password': 'Password must be at least 6 characters',
+  'auth/invalid-email': 'Please enter a valid email address',
+  'auth/too-many-requests': 'Too many attempts, please try again later',
+  'auth/network-request-failed': 'Could not reach the server, check your connection'
+}
+
+//turns a firebase error code into a message users can read
+export function getErrorMessage(error){
+  return errorMessages[error.code] ?? error.message
+}

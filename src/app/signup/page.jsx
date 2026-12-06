@@ -2,7 +2,7 @@
 
 import {useState} from 'react';
 import {useRouter} from 'next/navigation';
-import {doCreateUserWithEmailAndPassword} from '@/firebase/FirebaseFunctions.js';
+import {doCreateUserWithEmailAndPassword, getErrorMessage} from '@/firebase/FirebaseFunctions.js';
 
 export default function SignUp(){
   const [error, setError] = useState('')
@@ -21,14 +21,14 @@ export default function SignUp(){
       // redirect to sign in page
       router.push('/signin')
     }catch(e){
-      setError(e.message)
+      setError(getErrorMessage(e))
     }
   }
 
   return (
     <main>
       <h1>Sign up</h1>
-      {error && <p role='alert'>{error}</p>}
+      {error && <p className='error' role='alert'>{error}</p>}
       <form onSubmit={handleSignUp}>
         <label>Name <input name='displayName' required /></label>
         <label>Email <input name='email' type='email' required /></label>
