@@ -1,0 +1,59 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #f5f6f7;
+}
+
+.navbar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 1.5rem;
+  background: white;
+  border-bottom: 1px solid #ddd;
+}
+
+.navbar a:not(.button) {
+  font-weight: bold;
+  text-decoration: none;
+  color: inherit;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.button {
+  text-decoration: none;
+  padding: 0.5rem 1rem;
+  border: 1px solid #0b57d0;
+  border-radius: 999px;
+  background: white;
+  color: #0b57d0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: #e8f0fe;
+}
+
+.button.primary {
+  background: #0b57d0;
+  color: white;
+}
+
+main {
+  padding: 1rem 1.5rem;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 20rem;
+}
