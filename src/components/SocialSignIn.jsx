@@ -18,5 +18,9 @@ export default function SocialSignIn({setError}){
     }
   }
 
-  return <button type='button' className='button' onClick={handleClick}>Continue with Google</button>
-}
+return (
+  <button type='button' className='button google' onClick={handleClick}>
+    <img src='/images/google-logo.svg' alt='' width={18} height={18} />
+    Continue with Google
+  </button>
+)}

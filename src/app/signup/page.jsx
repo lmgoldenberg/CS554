@@ -35,7 +35,7 @@ export default function SignUp(){
         <label>Email <input name='email' type='email' required /></label>
         <label>Password <input name='passwordOne' type='password' autoComplete='new-password' required /></label>
         <label>Confirm password <input name='passwordTwo' type='password' autoComplete='new-password' required /></label>
-        <button type='submit'>Sign up</button>
+        <button type='submit' className='button primary'>Sign up</button>
       </form>
       <SocialSignIn setError={setError} />
     </main>

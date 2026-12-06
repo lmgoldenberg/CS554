@@ -28,7 +28,7 @@ export default function SignIn(){
       <form onSubmit={handleSignIn}>
         <label>Email <input name='email' type='email' required /></label>
         <label>Password <input name='password' type='password' autoComplete='current-password' required /></label>
-        <button type='submit'>Sign in</button>
+        <button type='submit' className='button primary'>Sign in</button>
       </form>
       <SocialSignIn setError={setError} />
     </main>

@@ -96,3 +96,14 @@ form {
   color: white;
   font-weight: bold;
 }
+
+.button.google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 20rem;
+  margin-top: 0.75rem;
+}
