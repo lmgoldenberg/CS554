@@ -1,7 +1,7 @@
 'use client';
 
-import {useEffect, useState} from 'react';
-import Navbar from '@/components/Navbar.jsx';
+import {useContext, useEffect, useState} from 'react';
+import {AuthContext} from '@/context/AuthContext';
 import {
   deleteLogAnalysis,
   ingestLogFile,
@@ -39,6 +39,7 @@ const SAMPLE_LOG = {
 };
 
 export default function LogIngestionDashboard() {
+  const {currentUser, loadingUser} = useContext(AuthContext);
   const [analyses, setAnalyses] = useState([]);
   const [activeReport, setActiveReport] = useState(null);
   const [selectedFinding, setSelectedFinding] = useState(null);
@@ -76,8 +77,10 @@ export default function LogIngestionDashboard() {
   }
 
   useEffect(() => {
-    fetchAnalyses('', 'All severities');
-  }, []);
+    if (!loadingUser) {
+      fetchAnalyses('', 'All severities');
+    }
+  }, [loadingUser, currentUser?.uid]);
 
   useEffect(() => {
     if (!toast) return;
@@ -154,8 +157,6 @@ export default function LogIngestionDashboard() {
 
   return (
     <div className={styles.page}>
-      <Navbar currentPage="Log Ingestion" />
-
       <main className={styles.main}>
         <div className={styles.pageHeading}>
           <div>

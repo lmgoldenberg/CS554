@@ -1,7 +1,13 @@
-//put all the log ingestion fetch calls in one place so its easy to wire up firebase auth tokens later
+import {auth} from '@/firebase/FirebaseConfig';
+
+//central spot for log ingestion fetch calls — automatically attaches the firebase idToken when a user is signed in
 export async function getAuthHeaders(extraHeaders = {}) {
-  //once login is working on the frontend, grab the firebase idToken and add `Authorization: Bearer ${token}` here
-  return {...extraHeaders};
+  const headers = {...extraHeaders};
+  if (auth?.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
 }
 
 export async function listLogAnalyses({search = '', severity = ''} = {}) {
