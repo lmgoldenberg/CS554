@@ -57,7 +57,7 @@ export async function getAccount() {
     headers: {Authorization: `Bearer ${idToken}`}
   })
   if (!response.ok) throw new Error('Could not load account')
-  return response.json
+  return response.json()
 }
 
 export async function updateNotifications(notificationEnabled) {
