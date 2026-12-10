@@ -1,13 +1,5 @@
 import {useRef, useState} from 'react';
 import styles from './LogIngestion.module.css';
-import {
-  AlertTriangleIcon,
-  ArrowUpRightIcon,
-  DatabaseIcon,
-  DownloadIcon,
-  FileJsonIcon,
-  UploadIcon
-} from './Icons.jsx';
 
 const SCHEMA_EXAMPLE = {
   assets: [
@@ -22,10 +14,8 @@ const SCHEMA_EXAMPLE = {
 export default function LogUploadCard({
   busy,
   uploadError,
-  sampleLog,
   onUploadFile,
-  onDownloadSample,
-  onOpenSchemaModal
+  onDownloadSample
 }) {
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef(null);
@@ -36,28 +26,16 @@ export default function LogUploadCard({
   }
 
   return (
-    <div className={styles.analysisGrid}>
-      <section className={styles.panel}>
-        <div className={styles.panelHeader}>
+    <div className={styles.uploadLayout}>
+      <section className={styles.card} style={{marginBottom: 0}}>
+        <div className={styles.cardHeader}>
           <div>
-            <h2 className={styles.panelTitle}>New vulnerability analysis</h2>
-            <p className={styles.panelDesc}>
-              Ingest a structured JSON log and match detected software versions against CVE rules.
+            <h2>Upload Log Inventory</h2>
+            <p className={styles.muted}>
+              Upload a JSON asset file to match software against local rules, MongoDB posts, and NIST NVD.
             </p>
           </div>
-          <span className={styles.subtlePill}>
-            <DatabaseIcon size={13} />
-            MongoDB persisted
-          </span>
         </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
-        />
 
         <div
           className={`${styles.dropzone} ${dragging ? styles.dropzoneDragging : ''}`}
@@ -74,53 +52,46 @@ export default function LogUploadCard({
             }
           }}
         >
-          <span className={styles.uploadIcon}>
-            <UploadIcon size={25} />
-          </span>
-          <h3 className={styles.dropzoneTitle}>
-            {busy ? 'Analyzing your inventory…' : 'Drop your JSON file here'}
-          </h3>
-          <p className={styles.dropzoneSub}>or select a file from your device</p>
-          <button
-            type="button"
-            className={`${styles.button} ${styles.buttonPrimary}`}
+          <p className={styles.dropzoneTitle}>
+            {busy ? 'Analyzing inventory...' : 'Drag and drop a .json file here, or choose a file'}
+          </p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className={styles.fileInput}
             disabled={busy}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            Choose file
-          </button>
+            onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
+          />
           <span className={styles.dropzoneHint}>
-            JSON format · Maximum 2 MB · Up to 500 assets
+            JSON format, max 2 MB, 1-500 assets (up to 200 software entries per host)
           </span>
         </div>
 
         {uploadError && (
-          <div className={styles.errorBanner} role="alert">
-            <AlertTriangleIcon size={16} />
-            <span>{uploadError}</span>
-          </div>
+          <p className='error' role='alert' style={{maxWidth: '100%', marginTop: '0.85rem', marginBottom: 0}}>
+            {uploadError}
+          </p>
         )}
 
-        <div className={styles.uploadFooter}>
-          <FileJsonIcon size={17} />
-          <span>Need a starting point?</span>
-          <div className={styles.uploadFooterActions}>
-            <button type="button" className={styles.textLink} onClick={onDownloadSample}>
-              Download sample JSON <DownloadIcon size={13} />
-            </button>
-          </div>
+        <div className={styles.actionGroup} style={{marginTop: '0.9rem'}}>
+          <button type='button' className='button' onClick={onDownloadSample}>
+            Download sample JSON
+          </button>
         </div>
       </section>
 
-      <section className={`${styles.panel} ${styles.schemaPanel}`}>
-        <h2>A simple, structured format</h2>
-        <p>Include a hostname, operating system, and software versions for each asset.</p>
-        <pre className={styles.preBlock}>{JSON.stringify(SCHEMA_EXAMPLE, null, 2)}</pre>
-        <div className={styles.schemaActions}>
-          <button type="button" className={styles.textLink} onClick={onOpenSchemaModal}>
-            View schema &amp; analysis scope <ArrowUpRightIcon size={14} />
-          </button>
+      <section className={`${styles.card} ${styles.schemaBox}`} style={{marginBottom: 0}}>
+        <div className={styles.cardHeader} style={{marginBottom: '0.5rem'}}>
+          <div>
+            <h2>Expected JSON Format</h2>
+            <p className={styles.muted}>Each asset needs a hostname, OS, and software list.</p>
+          </div>
         </div>
+        <pre className={styles.preBlock}>{JSON.stringify(SCHEMA_EXAMPLE, null, 2)}</pre>
+        <p className={styles.footnote}>
+          Note: version matching checks NVD CPE data and supported rules; vendor backports or host config can still affect applicability.
+        </p>
       </section>
     </div>
   );

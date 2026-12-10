@@ -116,3 +116,63 @@ test('get_log_analysis_by_id and delete_log_analysis enforce ID validation and o
   assert.deepEqual(deleted, { deleted: true, _id: saved._id });
   assert.equal(await get_log_analysis_by_id(saved._id, 'owner-1'), null);
 });
+
+test('ingest_log_analysis queries NVD for unassessed software and caches matches into posts', async () => {
+  const mockFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      totalResults: 1,
+      vulnerabilities: [
+        {
+          cve: {
+            id: 'CVE-2022-24735',
+            published: '2022-04-27T00:00:00Z',
+            descriptions: [{ lang: 'en', value: 'Redis Lua sandbox escape before 6.2.7.' }],
+            metrics: {
+              cvssMetricV31: [{ cvssData: { baseScore: 7.8, baseSeverity: 'HIGH' } }]
+            },
+            cisaExploitAdd: '2022-05-01',
+            cisaRequiredAction: 'Upgrade Redis to 6.2.7 or newer.',
+            configurations: [
+              {
+                nodes: [
+                  {
+                    cpeMatch: [
+                      {
+                        vulnerable: true,
+                        criteria: 'cpe:2.3:a:redis:redis:*:*:*:*:*:*:*:*',
+                        versionEndExcluding: '6.2.7'
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    })
+  });
+
+  const saved = await ingest_log_analysis({
+    fileName: 'redis-scan.json',
+    payload: {
+      assets: [{ hostname: 'db-01', os: 'Ubuntu 20.04', software: [{ name: 'Redis', version: '6.2.5' }] }]
+    },
+    userId: 'user-nvd',
+    fetchNvd: mockFetch
+  });
+
+  assert.equal(saved.nvdLookup.queried, 1);
+  assert.equal(saved.nvdLookup.matched, 1);
+  assert.equal(saved.findings.length, 1);
+  assert.equal(saved.findings[0].cveId, 'CVE-2022-24735');
+  assert.equal(saved.findings[0].mitigation, 'Upgrade Redis to 6.2.7 or newer.');
+  assert.ok(saved.findings[0].postId);
+
+  const postsCollection = await posts();
+  const cachedPost = await postsCollection.findOne({ 'cve.cve_id': 'CVE-2022-24735' });
+  assert.ok(cachedPost);
+  assert.equal(cachedPost.cve.affected_products.length, 1);
+});

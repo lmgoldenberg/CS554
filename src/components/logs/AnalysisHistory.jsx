@@ -1,6 +1,5 @@
 import styles from './LogIngestion.module.css';
 import SeverityBadge from './SeverityBadge.jsx';
-import {ClockIcon, FileJsonIcon, SearchIcon, TrashIcon} from './Icons.jsx';
 
 export default function AnalysisHistory({
   analyses,
@@ -14,35 +13,30 @@ export default function AnalysisHistory({
   onDeleteReport
 }) {
   return (
-    <section className={styles.panel}>
-      <div className={styles.panelHeader}>
+    <section className={styles.card}>
+      <div className={styles.cardHeader}>
         <div>
-          <h2 className={styles.panelTitle}>Recent analyses</h2>
-          <p className={styles.panelDesc}>
-            Saved analysis reports stored in MongoDB (and indexed in OpenSearch when configured).
-          </p>
+          <h2>Saved Analyses</h2>
+          <p className={styles.muted}>Previously uploaded reports stored in MongoDB.</p>
         </div>
-        <ClockIcon size={17} />
       </div>
 
-      <div className={styles.historyToolbar}>
-        <div className={styles.searchInputWrap}>
-          <SearchIcon size={14} />
-          <input
-            type="text"
-            placeholder="Filter by file, hostname, software, or CVE ID…"
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                onApplyFilter(search, severity);
-              }
-            }}
-          />
-        </div>
+      <div className={styles.filterGroup} style={{marginBottom: '1rem'}}>
+        <input
+          type='text'
+          className={styles.input}
+          placeholder='Search by file, device, software, or CVE ID...'
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              onApplyFilter(search, severity);
+            }
+          }}
+        />
         <select
           className={styles.select}
-          aria-label="Filter analyses by severity"
+          aria-label='Filter analyses by severity'
           value={severity}
           onChange={(e) => {
             const next = e.target.value;
@@ -57,8 +51,8 @@ export default function AnalysisHistory({
           ))}
         </select>
         <button
-          type="button"
-          className={styles.button}
+          type='button'
+          className='button primary'
           onClick={() => onApplyFilter(search, severity)}
         >
           Search
@@ -66,53 +60,68 @@ export default function AnalysisHistory({
       </div>
 
       {loading ? (
-        <div className={styles.emptyState}>
-          <p>Loading recent analyses…</p>
-        </div>
+        <p className={styles.muted}>Loading saved analyses...</p>
       ) : !analyses.length ? (
-        <div className={styles.emptyState}>
-          <FileJsonIcon size={24} />
-          <p>No ingested log analyses found yet.</p>
-        </div>
+        <p className={styles.muted}>No saved analyses yet.</p>
       ) : (
-        analyses.map((item) => (
-          <div className={styles.historyRow} key={item._id}>
-            <FileJsonIcon size={19} />
-            <button
-              type="button"
-              className={styles.historyMainBtn}
-              onClick={() => onSelectReport(item)}
-            >
-              <strong>{item.fileName}</strong>
-              <small>
-                {new Date(item.createdAt).toLocaleString()} · {item.assetsCount} assets
-                {item.riskScore !== null ? ` · Risk ${item.riskScore}/100` : ''}
-              </small>
-            </button>
-            <span className={styles.historyMeta}>
-              {item.findings?.length ?? 0} potential matches
-            </span>
-            <SeverityBadge
-              severity={
-                item.severityCounts?.Critical
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Devices</th>
+                <th>Matches</th>
+                <th>Max Severity</th>
+                <th>Risk Score</th>
+                <th>Uploaded</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analyses.map((item) => {
+                const maxSeverity = item.severityCounts?.Critical
                   ? 'Critical'
                   : item.severityCounts?.High
                   ? 'High'
                   : item.severityCounts?.Medium
                   ? 'Medium'
-                  : 'Low'
-              }
-            />
-            <button
-              type="button"
-              className={styles.iconBtn}
-              aria-label={`Delete analysis ${item.fileName}`}
-              onClick={() => onDeleteReport(item._id)}
-            >
-              <TrashIcon size={15} />
-            </button>
-          </div>
-        ))
+                  : 'Low';
+                return (
+                  <tr key={item._id}>
+                    <td>
+                      <strong>{item.fileName}</strong>
+                    </td>
+                    <td>{item.assetsCount}</td>
+                    <td>{item.findings?.length ?? 0}</td>
+                    <td>
+                      <SeverityBadge severity={maxSeverity} />
+                    </td>
+                    <td>{item.riskScore === null ? 'N/A' : `${item.riskScore} / 100`}</td>
+                    <td>{new Date(item.createdAt).toLocaleString()}</td>
+                    <td>
+                      <div className={styles.actionGroup}>
+                        <button
+                          type='button'
+                          className={styles.smallBtn}
+                          onClick={() => onSelectReport(item)}
+                        >
+                          View
+                        </button>
+                        <button
+                          type='button'
+                          className={`${styles.smallBtn} ${styles.dangerBtn}`}
+                          onClick={() => onDeleteReport(item._id)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

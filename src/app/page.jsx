@@ -5,7 +5,9 @@ export default function Home() {
     <main>
       <h1>CVE Tracker</h1>
       <p>
-        <Link href="/logs">Open Log Ingestion &amp; Analysis</Link>
+        <Link className='button primary' href='/logs'>
+          Open Log Ingestion
+        </Link>
       </p>
     </main>
   );

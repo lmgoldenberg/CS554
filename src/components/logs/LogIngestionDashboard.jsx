@@ -12,8 +12,6 @@ import styles from './LogIngestion.module.css';
 import LogUploadCard from './LogUploadCard.jsx';
 import AnalysisResults from './AnalysisResults.jsx';
 import AnalysisHistory from './AnalysisHistory.jsx';
-import FindingDetailDrawer from './FindingDetailDrawer.jsx';
-import {CheckCircleIcon, CloseIcon, ShieldCheckIcon} from './Icons.jsx';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -43,17 +41,16 @@ export default function LogIngestionDashboard() {
   const [analyses, setAnalyses] = useState([]);
   const [activeReport, setActiveReport] = useState(null);
   const [selectedFinding, setSelectedFinding] = useState(null);
-  const [showSchemaModal, setShowSchemaModal] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [uploadError, setUploadError] = useState('');
-  const [toast, setToast] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
 
   const [historySearch, setHistorySearch] = useState('');
   const [historySeverity, setHistorySeverity] = useState('All severities');
 
-  function downloadFile(fileName, content, mimeType = 'application/json', toastMessage = '') {
+  function downloadFile(fileName, content, mimeType = 'application/json', message = '') {
     const blob = new Blob([content], {type: mimeType});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -61,7 +58,7 @@ export default function LogIngestionDashboard() {
     link.download = fileName;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    if (toastMessage) setToast(toastMessage);
+    if (message) setStatusMessage(message);
   }
 
   async function fetchAnalyses(search = historySearch, severity = historySeverity) {
@@ -82,32 +79,16 @@ export default function LogIngestionDashboard() {
     }
   }, [loadingUser, currentUser?.uid]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(''), 4000);
-    return () => clearTimeout(timer);
-  }, [toast]);
-
-  useEffect(() => {
-    function onKeyDown(e) {
-      if (e.key === 'Escape') {
-        setSelectedFinding(null);
-        setShowSchemaModal(false);
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   function applyCompletedAnalysis(analysis) {
     setActiveReport(analysis);
     setSelectedFinding(null);
     setAnalyses((prev) => [analysis, ...prev.filter((item) => item._id !== analysis._id)]);
-    setToast('Analysis complete — review potential matches below');
+    setStatusMessage(`Analyzed ${analysis.fileName}: ${analysis.findings.length} CVE matches found.`);
   }
 
   async function handleSampleSubmit() {
     setUploadError('');
+    setStatusMessage('');
     setBusy(true);
     try {
       const analysis = await ingestLogJson('sample-inventory.json', SAMPLE_LOG);
@@ -121,6 +102,7 @@ export default function LogIngestionDashboard() {
 
   async function handleFileUpload(file) {
     setUploadError('');
+    setStatusMessage('');
     if (!file.name.toLowerCase().endsWith('.json')) {
       setUploadError('Choose a .json file using the documented asset structure.');
       return;
@@ -142,6 +124,7 @@ export default function LogIngestionDashboard() {
   }
 
   async function handleDeleteReport(id) {
+    setUploadError('');
     try {
       await deleteLogAnalysis(id);
       setAnalyses((prev) => prev.filter((item) => item._id !== id));
@@ -149,64 +132,55 @@ export default function LogIngestionDashboard() {
         setActiveReport(null);
         setSelectedFinding(null);
       }
-      setToast('Analysis deleted');
+      setStatusMessage('Deleted analysis report.');
     } catch (e) {
       setUploadError(e.message || 'Failed to delete analysis.');
     }
   }
 
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <div className={styles.pageHeading}>
+    <main>
+      <div className={styles.wrapper}>
+        <div className={styles.pageHeader}>
           <div>
-            <div className={styles.eyebrow}>
-              <span className={styles.eyebrowDot} />
-              VULNERABILITY INTELLIGENCE · SIEM LOG INGESTION
-            </div>
-            <h1 className={styles.title}>Log ingestion &amp; analysis</h1>
+            <h1>Log Ingestion</h1>
             <p className={styles.subtitle}>
-              Upload structured JSON asset inventories to detect potential CVEs and compute prioritization risk scores.
+              Upload JSON asset inventories to check software versions against CVE rules and NIST NVD.
             </p>
           </div>
-          <div className={styles.headingActions}>
-            <button
-              type="button"
-              className={styles.button}
-              disabled={busy}
-              onClick={handleSampleSubmit}
-            >
-              Run sample inventory
+          <button
+            type='button'
+            className='button primary'
+            disabled={busy}
+            onClick={handleSampleSubmit}
+          >
+            Run sample inventory
+          </button>
+        </div>
+
+        {statusMessage && (
+          <div className={styles.statusBanner} role='status'>
+            <span>{statusMessage}</span>
+            <button type='button' className={styles.smallBtn} onClick={() => setStatusMessage('')}>
+              Dismiss
             </button>
           </div>
-        </div>
+        )}
 
         <LogUploadCard
           busy={busy}
           uploadError={uploadError}
-          sampleLog={SAMPLE_LOG}
           onUploadFile={handleFileUpload}
           onDownloadSample={() =>
             downloadFile('sample-inventory.json', JSON.stringify(SAMPLE_LOG, null, 2))
           }
-          onOpenSchemaModal={() => setShowSchemaModal(true)}
         />
-
-        <div className={styles.infoCallout}>
-          <ShieldCheckIcon size={19} />
-          <div>
-            <strong>A starting point for investigation.</strong>
-            <p>
-              Analysis matches structured asset software versions against supported CVE rules and database records.
-              Vendor backports, host configuration, and runtime flags can affect applicability; unmatched software has not been assessed.
-            </p>
-          </div>
-        </div>
 
         {activeReport && (
           <AnalysisResults
             key={activeReport._id}
             report={activeReport}
+            selectedFinding={selectedFinding}
             onSelectFinding={setSelectedFinding}
             onDownloadFile={downloadFile}
           />
@@ -226,64 +200,7 @@ export default function LogIngestionDashboard() {
           }}
           onDeleteReport={handleDeleteReport}
         />
-      </main>
-
-      <FindingDetailDrawer finding={selectedFinding} onClose={() => setSelectedFinding(null)} />
-
-      {showSchemaModal && (
-        <div
-          className={`${styles.overlay} ${styles.modalOverlay}`}
-          onClick={() => setShowSchemaModal(false)}
-        >
-          <div
-            className={styles.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="schema-modal-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={styles.drawerTop}>
-              <h2 id="schema-modal-title" style={{margin: 0, fontSize: 17}}>
-                Inventory JSON structure &amp; scope
-              </h2>
-              <button
-                type="button"
-                className={styles.iconBtn}
-                aria-label="Close schema modal"
-                onClick={() => setShowSchemaModal(false)}
-              >
-                <CloseIcon size={18} />
-              </button>
-            </div>
-            <p style={{fontSize: 12.5, color: '#5b6f62', lineHeight: 1.6}}>
-              Upload a <code>.json</code> file up to 2 MB containing 1–500 assets. Each asset must include a
-              non-empty <code>hostname</code>, an <code>os</code> string, and a{' '}
-              <code>software</code> array (up to 200 items) of <code>{`{ name, version }`}</code>.
-            </p>
-            <pre className={styles.preBlock}>{JSON.stringify(SAMPLE_LOG, null, 2)}</pre>
-            <p style={{fontSize: 12.5, color: '#5b6f62', lineHeight: 1.6, marginTop: 14}}>
-              <strong>Supported version rules:</strong> OpenSSH, Apache Log4j, XZ Utils, curl,
-              libwebp, and Google Chrome. Matched CVEs are enriched with MongoDB CVE records when
-              available and indexed to OpenSearch if <code>OPENSEARCH_URL</code> is configured.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {toast && (
-        <div className={styles.toast} role="status">
-          <CheckCircleIcon size={16} />
-          <span>{toast}</span>
-          <button
-            type="button"
-            className={styles.iconBtn}
-            aria-label="Dismiss notification"
-            onClick={() => setToast('')}
-          >
-            <CloseIcon size={14} />
-          </button>
-        </div>
-      )}
-    </div>
+      </div>
+    </main>
   );
 }

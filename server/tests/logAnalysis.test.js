@@ -6,6 +6,7 @@ import {
   analyzeLogs,
   compareVersions
 } from '../logs/analyze.js';
+import {cpeMatchesSoftware} from '../nvd/cveLookup.js';
 
 const runSingle = (name, version, os = 'Ubuntu 22.04') =>
   analyzeLogs(
@@ -91,4 +92,43 @@ test('sample log payload yields expected findings and unassessed OpenSSL entry',
   assert.equal(result.unmatched[0].software, 'OpenSSL');
   assert.ok(result.findings.some((f) => f.cveId === 'CVE-2021-44228'));
   assert.ok(result.findings.some((f) => f.cveId === 'CVE-2023-38545'));
+});
+
+test('expanded rules match Apache HTTP Server, nginx, OpenSSL, polkit, Spring, and Jenkins', () => {
+  assert.ok(compareVersions('1.1.1k', '1.1.1t') < 0);
+  const result = analyzeLogs(
+    {
+      assets: [
+        {
+          hostname: 'stack-01',
+          os: 'Ubuntu 22.04',
+          software: [
+            {name: 'Apache HTTP Server', version: '2.4.49'},
+            {name: 'nginx', version: '1.18.0'},
+            {name: 'OpenSSL', version: '1.1.1k'},
+            {name: 'polkit', version: '0.115'},
+            {name: 'Spring Framework', version: '5.3.17'},
+            {name: 'Jenkins', version: '2.441'}
+          ]
+        }
+      ]
+    },
+    BUILTIN_CVE_CATALOG
+  );
+  const ids = result.findings.map((f) => f.cveId);
+  assert.ok(ids.includes('CVE-2021-41773'));
+  assert.ok(ids.includes('CVE-2021-23017'));
+  assert.ok(ids.includes('CVE-2023-0286'));
+  assert.ok(ids.includes('CVE-2021-4034'));
+  assert.ok(ids.includes('CVE-2022-22965'));
+  assert.ok(ids.includes('CVE-2024-23897'));
+});
+
+test('cpeMatchesSoftware matches NVD CPE exact and range criteria', () => {
+  const cpes = [
+    {vulnerable: true, criteria: 'cpe:2.3:a:redis:redis:*:*:*:*:*:*:*:*', versionEndExcluding: '6.2.7'},
+    {vulnerable: true, criteria: 'cpe:2.3:o:fedoraproject:fedora:35:*:*:*:*:*:*:*'}
+  ];
+  assert.equal(cpeMatchesSoftware(cpes, 'Redis', '6.2.5', compareVersions), true);
+  assert.equal(cpeMatchesSoftware(cpes, 'Redis', '6.2.7', compareVersions), false);
 });
