@@ -1,6 +1,15 @@
 # CS554
 CS554 Final Project
 
+## Database
+
+The app uses MongoDB with the database `final_project`.
+
+- **Local (default):** run MongoDB on `mongodb://localhost:27017/`. `npm run dev` uses it, and `npm test` uses `final_project_test`, so tests never touch your data.
+- **Live site:** `MONGO_URL` is set to the MongoDB Atlas connection string (an environment variable on Amplify). To try the live database locally, put `MONGO_URL` in `.env.production.local`, then run `npm run build` and `npm start`.
+
+Never commit the connection string, because it contains the database password. `.env` and `.env*.local` are gitignored.
+
 ## Log Ingestion
 
 Upload structured JSON asset inventories at `/logs` to detect potential CVEs, calculate a risk score, and save analysis reports to MongoDB.
