@@ -1,4 +1,4 @@
-import {dbConnection} from './mongoConnections.js';
+import { dbConnection } from './mongoConnections.js';
 
 /* This will allow you to have one reference to each collection per app */
 /* Feel free to copy and paste this this */
@@ -15,8 +15,8 @@ const getCollectionFn = (collection) => {
   };
 };
 
-/* Now, you can list your collections here:
-NOTE: YOU WILL NEED TO CHANGE THE CODE BELOW TO HAVE THE COLLECTION(S) REQUIRED BY THE ASSIGNMENT */
+//mongodb collections for the project (I added logs here for the log ingestion reports)
 export const posts = getCollectionFn('posts');
 export const comments = getCollectionFn('comments');
 export const users = getCollectionFn('users');
+export const logs = getCollectionFn('logs');
