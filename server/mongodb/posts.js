@@ -5,21 +5,33 @@
  * Vote post (0 = Clear votes, 1 = upvote, -1 = downvote)
  */
 import axios from 'axios'
-import * as utils from '../helpers.js'
 import {posts} from './mongoCollections.js';
 import {ObjectId} from 'mongodb';
+function sleep(ms) { //for the api, sleeps for the input in ms, https://stackoverflow.com/questions/951021/what-is-the-javascript-version-of-sleep
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 export async function get_cve_bulk(startIndex=0, resultsperPage=2000){ //todo later: add fail check, add validation
   /*
    * Inputs
-   * startIndex: each CVE is indexed 0 through (totalResults-1), (totalResults = 433570 as of writing this), so if startIndex is 20, it will skip CVEs indexed 0 through 19.
+   * startIndex: each CVE is indexed 0 through (totalResults-1), (totalResults = 445339 as of writing this), so if startIndex is 20, it will skip CVEs indexed 0 through 19.
    * resultsPerPage: how many CVEs you want returned on API response, the max is 2000
+   * 
+   * If you have a NVD_API_KEY key in your .env, it will use the key. 
+   * 
    */
-  return await axios.get("https://services.nvd.nist.gov/rest/json/cves/2.0/?startIndex="+startIndex+"&resultsPerPage="+resultsperPage)
+
+  return process.env.NVD_API_KEY ? await axios.get("https://services.nvd.nist.gov/rest/json/cves/2.0/?startIndex="+startIndex+"&resultsPerPage="+resultsperPage, {headers: {apiKey: process.env.NVD_API_KEY}}) :await axios.get("https://services.nvd.nist.gov/rest/json/cves/2.0/?startIndex="+startIndex+"&resultsPerPage="+resultsperPage) //https://stackoverflow.com/questions/45578844/how-to-set-header-and-options-in-axios
 }
-export async function build_posts(startIndex = 0, prevArr = []){
+export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
   /*
    * WARNING: THIS FUNCTION WILL TAKE A WHILE TO RUN (estimated ~23h), AND MAY POTENTIALLY INFINITE LOOP, IT IS FOR INTERNAL USE ONLY, DO NOT CALL THIS FUNCTION ON RUNTIME
    * It will populate your DB with all of the CVEs from the nvid database
+   * 
+   * Inputs: startIndex(optional): int, cap(optional): int, prevArr(optional): array of cves in cve schema format
+   * startIndex: each CVE is indexed 0 through (totalResults-1), (totalResults = 445339 as of writing this), so if startIndex is 20, it will skip CVEs indexed 0 through 19.
+   * cap: how many cves you want added/updated this may add/update up to 2000 more than your input due to api requests being in batches of 2000, so for best use make this value a multiple of 2000, leave at 0 to get all cves
+   * prevArr: it is strongly suggested you do not pass this input, this is only to preserve cves already found to reduce repeated api requests if program crashes
    * 
    * This function will do the following steps 
    * Repeatedly call the API to get all of the CVEs, and for each CVE it gets, it will parse it into the cve schema format
@@ -31,22 +43,32 @@ export async function build_posts(startIndex = 0, prevArr = []){
    *  cve_additions: int
    * }
    */
+  console.log(process.env.NVD_API_KEY)
+  const MAX_REQUESTS = process.env.NVD_API_KEY?.trim() ? 25 : 5;
+  console.log(MAX_REQUESTS)
   let i = startIndex
   let cves_returned = 2000
   let cve_arr = prevArr
   console.log("ATTEMPT STARTING FROM " + i)
-  while(cves_returned !== 0){
+  let request_counter = 0;
+  while((cves_returned !== 0) || ((cap > 0) && (cves_returned >= cap))){
     try{
       let api_response = await get_cve_bulk(i)
       if(!Array.isArray(api_response.data.vulnerabilities)){
-        return build_posts(i, cve_arr)
+        return build_posts(cap, i, cve_arr)
       }
       cve_arr.push(api_response.data.vulnerabilities)
       cves_returned = api_response.data.resultsPerPage
-      await utils.sleep(10000)
+      if(request_counter >= MAX_REQUESTS){
+        console.log("MAX REQUESTS IN WINDOW HIT, SLEEPING")
+        await sleep(30000)
+      }
       i = i + cves_returned
+      request_counter++;
     }catch (e){
-      return build_posts(i, cve_arr)
+      console.log("An error has occured, sleeping to reset window")
+      await sleep(30000)
+      return build_posts(cap, i, cve_arr)
     }
   }
   console.log("CVES RETRIEVED")
@@ -66,6 +88,7 @@ export async function build_posts(startIndex = 0, prevArr = []){
     let cve_score = NaN //same reasoning as above, this may change from NaN in the future
     let cve_affected = [] //same reasoning as above
     let cve_exploitable = false
+    let cve_mitigation = ''
     /**
      * Different cves have different cvss types to extract from, and some have multiple
      * The possible types are listed below, as well as their priority determining which gets used if there are multipel (in top being takes presidence over the others, and bottom having least presidence), this ordering is decided by Chandler.
@@ -107,6 +130,9 @@ export async function build_posts(startIndex = 0, prevArr = []){
     if(cve_arr[j].cve.cisaExploitAdd){
       cve_exploitable = true
     }
+    if(cve_arr[j].cve.mitigation){
+      cve_mitigation = cve_arr[j].cve.cisaRequiredAction
+    }
     let processed_cve_info = {
       cve_id: cve_arr[j].cve.id,
       description: cve_desc,
@@ -115,7 +141,8 @@ export async function build_posts(startIndex = 0, prevArr = []){
       affected_products: cve_affected,
       published_date: cve_arr[j].cve.published,
       references: cve_arr[j].cve.references,
-      known_exploited: cve_exploitable
+      known_exploited: cve_exploitable,
+      mitigation: cve_mitigation
     }
     let cve_obj = await get_post_by_cve_id(processed_cve_info.cve_id)
     if(cve_obj !== null){
@@ -157,13 +184,16 @@ export async function get_post_by_id(_id){//todo: add validation
 export async function get_post_by_cve_id(cve_id){//todo: add validation
   /*
    * Find a post by the cve_id of the cve of post, input this value as a string
-   * If a post is found, it will return it, with it's _id member of the post document as a string instead of an object id.
+   * If a post is found, it will return it, with it's _id member of the post document as a string instead of an object id, and all of the ids in its watchlist converted to strings too.
    * If no post is found, it will return null (i can change this to a throw or something else just let me know)
    */
   const postsCollection = await posts()
   const post_obj = await postsCollection.findOne({"cve.cve_id": cve_id});
   if (post_obj === null) return null;
   post_obj._id = post_obj._id.toString();
+  for(let i = 0; i < post_obj.watchlist.length; i++){
+    post_obj.watchlist[i] = post_obj.watchlist[i].toString
+  }
   return post_obj;
 }
 export async function update_cve_info(_id, cve){//todo: add validation
@@ -178,119 +208,6 @@ export async function update_cve_info(_id, cve){//todo: add validation
     }});
   return await get_post_by_id(_id)
 }
-export async function build_posts_lite(){
-  /*
-   * Same as build posts, just it only gets 4000 for testing
-   * Use this if you want to build the posts db faster without waiting as long (you still wait a little), but with a lot less posts.
-   * WARNING: This will take a little bit to run
-   */
-  let i = 0
-  let cves_returned = 2000
-  let cve_arr = []
-  console.log("ATTEMPT STARTING FROM " + i)
-  for(let j = 0; j < 2; j++){
-    try{
-      let api_response = await get_cve_bulk(i)
-      if(!Array.isArray(api_response.data.vulnerabilities)){
-        throw "api failure"
-      }
-      cve_arr.push(api_response.data.vulnerabilities)
-      cves_returned = api_response.data.resultsPerPage
-      i = i + cves_returned
-    }catch (e){
-      throw e
-    }
-  }
-  cve_arr = cve_arr.flat()
-  let cves_added = 0
-  let cves_updated = 0
-  const postsCollection = await posts();
-  for(let j = 0; j < cve_arr.length; j++){
-    let cve_desc = "No English description available."
-    for(let k = 0; k < cve_arr[j].cve.descriptions.length; k++){ //im assuming there is only 1 eng desciption per cve max, thats what it looks like, if we find more we can readjust
-      if(cve_arr[j].cve.descriptions[k].lang === "en"){
-        cve_desc = cve_arr[j].cve.descriptions[k].value
-      }
-    }
-    let cve_severity = "UNKNOWN" //not all cves have a severity rating in the api reponse
-    let cve_score = NaN //same reasoning as above, this may change from NaN in the future
-    let cve_affected = [] //same reasoning as above
-    let cve_exploitable = false
-    /**
-     * Different cves have different cvss types to extract from, and some have multiple
-     * The possible types are listed below, as well as their priority determining which gets used if there are multipel (in top being takes presidence over the others, and bottom having least presidence), this ordering is decided by Chandler.
-     * 
-     * 'cvssMetricV40',
-     * 'cvssMetricV31',
-     * 'cvssMetricV30',
-     * 'cvssMetricV2',
-     * 
-     * 'ssvcV203' will not be counted due to not having a severity or cvss_score
-     */
-    let cvss_types = Object.keys(cve_arr[j].cve.metrics)
-    for(let k = 0; k < cvss_types.length; k++){
-      try{
-        if(cvss_types[k] === "cvssMetricV2"){
-          cve_severity = cve_arr[j].cve.metrics.cvssMetricV2[0].baseSeverity
-          cve_score = cve_arr[j].cve.metrics.cvssMetricV2[0].cvssData.baseScore
-        }
-        if(cvss_types[k] === "cvssMetricV30"){
-          cve_severity = cve_arr[j].cve.metrics.cvssMetricV30[0].cvssData.baseSeverity
-          cve_score = cve_arr[j].cve.metrics.cvssMetricV30[0].cvssData.baseScore
-        }
-        if(cvss_types[k] === "cvssMetricV31"){
-          cve_severity = cve_arr[j].cve.metrics.cvssMetricV31[0].cvssData.baseSeverity
-          cve_score = cve_arr[j].cve.metrics.cvssMetricV31[0].cvssData.baseScore
-        }
-        if(cvss_types[k] === "cvssMetricV40"){
-          cve_severity = cve_arr[j].cve.metrics.cvssMetricV40[0].cvssData.baseSeverity
-          cve_score = cve_arr[j].cve.metrics.cvssMetricV40[0].cvssData.baseScore
-        }
-      }catch(e){
-        cve_severity = "UNKNOWN"
-        cve_score = NaN
-      }
-    }
-    if(Array.isArray(cve_arr[j].cve.affected)){
-      cve_affected = cve_arr[j].cve.affected[0].affectedData
-    }
-    if(cve_arr[j].cve.cisaExploitAdd){
-      cve_exploitable = true
-    }
-    let processed_cve_info = {
-      cve_id: cve_arr[j].cve.id,
-      description: cve_desc,
-      severity: cve_severity,
-      cvss_score: cve_score,
-      affected_products: cve_affected,
-      published_date: cve_arr[j].cve.published,
-      references: cve_arr[j].cve.references,
-      known_exploited: cve_exploitable
-    }
-    let cve_obj = await get_post_by_cve_id(processed_cve_info.cve_id)
-    if(cve_obj !== null){
-      await update_cve_info(cve_obj._id, processed_cve_info)
-      cves_updated++
-    }else{
-      let new_post = {
-        _id: new ObjectId(),
-        title: processed_cve_info.cve_id,
-        cve: processed_cve_info,
-        comments: [],
-        upvotes: [],
-        downvotes: [],
-        watchlist: []
-      }
-      const insertInfo = await postsCollection.insertOne(new_post);
-      if (insertInfo.acknowledged && insertInfo.insertedId) cves_added++;
-    }
-  }
-  return {
-    cves_found: i,
-    cves_added,
-    cves_updated
-  }
-}
 
 export async function get_all_posts(){
   /*
@@ -299,4 +216,27 @@ export async function get_all_posts(){
   */
  const postsCollection = await posts()
  return await postsCollection.find().toArray()
+}
+
+export async function watchlist_post(_id, user_id){
+  /*Adds a userid to a postid watchlist
+   *Inputs: _id: post _id (string), user_id: user _id (string)
+   *Returns: Updated post 
+  /*TODO: Validation */
+  let post_obj = await get_post_by_id(_id)
+  if(!post_obj){
+    throw new Error("No post found")
+  }
+  if(post_obj.watchlist.contains(user_id)){
+    update = {
+      $pull: { downvotes: new ObjectId(user_id) },
+    };
+  }else{
+    update = {
+      $addToSet: { watchlist: new ObjectId(user_id) },
+    }
+  }
+  const postsCollection = await posts();
+  await postsCollection.updateOne({ _id: new ObjectId(commentId) }, update,);
+  return await get_post_by_id(_id)
 }

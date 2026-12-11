@@ -36,3 +36,9 @@ Upload structured JSON asset inventories at `/logs` to detect potential CVEs, ca
 ```sh
 npm test
 ```
+### Run Seed File
+Warning: This file will take a while to run, approximately ___.
+
+```sh
+npm seed
+```
