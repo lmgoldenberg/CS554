@@ -15,7 +15,7 @@ export default function Navigation(){
         <div className='nav-links'>
           {currentUser ? (
             <>
-              <span>{currentUser.displayName}</span>
+              <Link href='/account'>{currentUser.displayName}</Link>
               <button className='button' onClick={doSignOut}>Sign out</button>
             </>
           ) : (

@@ -1,0 +1,53 @@
+'use client';
+
+import {useContext, useEffect, useState} from 'react';
+import {useRouter} from 'next/navigation';
+import {AuthContext} from '@/context/AuthContext';
+import {getAccount, updateNotifications} from '@/firebase/FirebaseFunctions';
+import ChangePassword from '@/components/ChangePassword';
+
+export default function Account(){
+  const {currentUser, loadingUser} = useContext(AuthContext)
+  const [account, setAccount] = useState(null)
+  const [error, setError] = useState('')
+  const router = useRouter()
+
+  useEffect(() => {
+    //wait until firebase knows if someone is signed in
+    if(loadingUser) return
+    if(!currentUser){
+      router.replace('/signin')
+      return
+    }
+    getAccount().then(setAccount).catch((e) => setError(e.message))
+  }, [currentUser, loadingUser, router])
+
+  async function handleNotifications(e){
+    setError('')
+    try{
+      setAccount(await updateNotifications(e.target.checked))
+    }catch(e){
+      setError(e.message)
+    }
+  }
+
+  return (
+    <main>
+      <h1>Account</h1>
+      {error && <p className='error' role='alert'>{error}</p>}
+      {currentUser && account && (
+        <>
+          <p>Name: {account.username}</p>
+          <p>Email: {account.email}</p>
+          <p>Member since {new Date(account.createdAt).toLocaleDateString()}</p>
+          <h2>Notifications</h2>
+          <label className='checkbox'>
+            <input type='checkbox' checked={account.notificationEnabled} onChange={handleNotifications} />
+            Email me when there is new activity on CVEs in my watchlist
+          </label>
+          <ChangePassword />
+        </>
+      )}
+    </main>
+  )
+}

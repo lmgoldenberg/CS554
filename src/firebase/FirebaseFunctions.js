@@ -4,7 +4,10 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
-  updateProfile
+  updateProfile,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword
 } from 'firebase/auth';
 import {auth} from './FirebaseConfig';
 
@@ -39,6 +42,33 @@ export async function doSocialSignIn(){
 
 export async function doSignOut(){
   await signOut(auth)
+}
+
+export async function doChangePassword(email, oldPassword, newPassword) {
+  const credential = EmailAuthProvider.credential(email, oldPassword)
+  await reauthenticateWithCredential(auth.currentUser, credential)
+  await updatePassword(auth.currentUser, newPassword)
+  await signOut(auth)
+}
+
+export async function getAccount() {
+  const idToken = await auth.currentUser.getIdToken()
+  const response = await fetch('/api/users/account', {
+    headers: {Authorization: `Bearer ${idToken}`}
+  })
+  if (!response.ok) throw new Error('Could not load account')
+  return response.json()
+}
+
+export async function updateNotifications(notificationEnabled) {
+  const idToken = await auth.currentUser.getIdToken()
+  const response = await fetch('/api/users/account', {
+    method: 'PATCH',
+    headers: {Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({notificationEnabled})
+  })
+  if (!response.ok) throw new Error('Could not save your notification setting')
+  return response.json()
 }
 
 // error mappings
