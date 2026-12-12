@@ -10,6 +10,7 @@ import {ObjectId} from 'mongodb';
 function sleep(ms) { //for the api, sleeps for the input in ms, https://stackoverflow.com/questions/951021/what-is-the-javascript-version-of-sleep
     return new Promise(resolve => setTimeout(resolve, ms));
 }
+import {get_user_by_id} from './users.js'
 
 export async function get_cve_bulk(startIndex=0, resultsperPage=2000){ //todo later: add fail check, add validation
   /*
@@ -25,17 +26,20 @@ export async function get_cve_bulk(startIndex=0, resultsperPage=2000){ //todo la
 }
 export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
   /*
-   * WARNING: THIS FUNCTION WILL TAKE A WHILE TO RUN (estimated ~23h), AND MAY POTENTIALLY INFINITE LOOP, IT IS FOR INTERNAL USE ONLY, DO NOT CALL THIS FUNCTION ON RUNTIME
+   * WARNING: THIS FUNCTION WILL TAKE A WHILE TO RUN, AND MAY POTENTIALLY INFINITE LOOP, IT IS FOR INTERNAL USE ONLY, DO NOT CALL THIS FUNCTION ON RUNTIME
+   * ETAS
+   * Add all cves (emtpy db): ~7h maximum, probably faster haven't done a timed test yet besides letting it run while i sleep
+   * Add or update all cves (full db): TBD
    * It will populate your DB with all of the CVEs from the nvid database
    * 
    * Inputs: startIndex(optional): int, cap(optional): int, prevArr(optional): array of cves in cve schema format
-   * startIndex: each CVE is indexed 0 through (totalResults-1), (totalResults = 445339 as of writing this), so if startIndex is 20, it will skip CVEs indexed 0 through 19.
    * cap: how many cves you want added/updated this may add/update up to 2000 more than your input due to api requests being in batches of 2000, so for best use make this value a multiple of 2000, leave at 0 to get all cves
+   * startIndex: each CVE is indexed 0 through (totalResults-1), (totalResults = 445339 as of writing this), so if startIndex is 20, it will skip CVEs indexed 0 through 19.
    * prevArr: it is strongly suggested you do not pass this input, this is only to preserve cves already found to reduce repeated api requests if program crashes
    * 
    * This function will do the following steps 
    * Repeatedly call the API to get all of the CVEs, and for each CVE it gets, it will parse it into the cve schema format
-   * it will then try to find a post that correlates to the cve, if one exists it will update the cve information of the post, otherwise it will wrap the cve in the post wrapper and store it as a post
+   * it will then try to find a post that correlates to the cve using an index to accelerate search time, if one exists it will update the cve information of the post, otherwise it will wrap the cve in the post wrapper and store it as a post
    * It will return an object of the form
    * {
    *  cves_found: int
@@ -43,15 +47,22 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
    *  cve_additions: int
    * }
    */
-  console.log(process.env.NVD_API_KEY)
   const MAX_REQUESTS = process.env.NVD_API_KEY?.trim() ? 25 : 5;
-  console.log(MAX_REQUESTS)
+  if(MAX_REQUESTS === 25){
+    console.log("API KEY DETECTED")
+  }else{
+    console.log("NO API KEY DETECTED")
+  }
   let i = startIndex
   let cves_returned = 2000
   let cve_arr = prevArr
   console.log("ATTEMPT STARTING FROM " + i)
   let request_counter = 0;
-  while((cves_returned !== 0) || ((cap > 0) && (cves_returned >= cap))){
+  while(cves_returned !== 0){
+    if(((cap > 0) && (i >= cap))){
+      console.log("CAP HIT")
+      break
+    }
     try{
       let api_response = await get_cve_bulk(i)
       if(!Array.isArray(api_response.data.vulnerabilities)){
@@ -76,8 +87,12 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
   let cves_added = 0
   let cves_updated = 0
   const postsCollection = await posts();
+  await postsCollection.createIndex({"cve.cve_id":1})
+  let bulk_write_query_arr = []
   for(let j = 0; j < cve_arr.length; j++){
-    console.log("PROCESSING CVE " + j)
+    if(j%1000 === 0){
+      console.log("PROCESSING CVE " + j)
+    }
     let cve_desc = "No English description available."
     for(let k = 0; k < cve_arr[j].cve.descriptions.length; k++){ //im assuming there is only 1 eng desciption per cve max, thats what it looks like, if we find more we can readjust
       if(cve_arr[j].cve.descriptions[k].lang === "en"){
@@ -144,9 +159,14 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
       known_exploited: cve_exploitable,
       mitigation: cve_mitigation
     }
-    let cve_obj = await get_post_by_cve_id(processed_cve_info.cve_id)
+    //https://www.geeksforgeeks.org/mongodb/mongodb-db-collection-createindex-method/
+    //https://www.geeksforgeeks.org/mongodb/mongodb-db-collection-bulkwrite-method/
+    //https://oneuptime.com/blog/post/2026-03-31-mongodb-bulk-write/view
+    //Credit to Claude Opus 5.5 for teaching me what a mongodb index is 
+    //Credit to Claude Opus 5.5 for teaching me about mongodb bulkwrite
+    let cve_obj = await postsCollection.findOne({"cve.cve_id": processed_cve_info.cve_id})
     if(cve_obj !== null){
-      await update_cve_info(cve_obj._id, processed_cve_info)
+      bulk_write_query_arr.push( {updateOne: {filter: {_id: cve_obj._id}, update: {$set: {cve: processed_cve_info}} }} )
       cves_updated++
     }else{
       let new_post = {
@@ -154,13 +174,19 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
         title: processed_cve_info.cve_id,
         cve: processed_cve_info,
         comments: [],
-        upvotes: [],
-        downvotes: [],
         watchlist: []
       }
-      const insertInfo = await postsCollection.insertOne(new_post);
-      if (insertInfo.acknowledged && insertInfo.insertedId) cves_added++;
+      bulk_write_query_arr.push({insertOne: new_post})
+      cves_added++
     }
+  }
+  await postsCollection.dropIndex({"cve.cve_id":1})
+  try{
+    console.log("WRITING")
+    await postsCollection.bulkWrite(bulk_write_query_arr, {ordered: false})
+  }catch(e){
+    console.log("Some operations failed")
+    console.log(e)
   }
   return {
     cves_found: i,
@@ -171,14 +197,17 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
 
 export async function get_post_by_id(_id){//todo: add validation
   /*
-   * Find a post by the cve_id of the cve of post, input this value as a string
-   * If a post is found, it will return it, with it's _id member of the post document as a string instead of an object id.
+   * Find a post by the id of the of the post, input this value as a string
+   * If a post is found, it will return it, with it's _id member of the post document as a string instead of an object id, and all of the ids in its watchlist converted to strings too.
    * If no post is found, it will return null (i can change this to a throw or something else just let me know)
    */
   const postsCollection = await posts()
-  const post_obj = await postsCollection.findOne({_id: new ObjectId(_id)});
+  let post_obj = await postsCollection.findOne({_id: new ObjectId(_id)});
   if (post_obj === null) return null;
   post_obj._id = post_obj._id.toString();
+  for(let i = 0; i < post_obj.watchlist.length; i++){
+    post_obj.watchlist[i] = post_obj.watchlist[i].toString()
+  }
   return post_obj;
 }
 export async function get_post_by_cve_id(cve_id){//todo: add validation
@@ -188,55 +217,72 @@ export async function get_post_by_cve_id(cve_id){//todo: add validation
    * If no post is found, it will return null (i can change this to a throw or something else just let me know)
    */
   const postsCollection = await posts()
-  const post_obj = await postsCollection.findOne({"cve.cve_id": cve_id});
+  let post_obj = await postsCollection.findOne({"cve.cve_id": cve_id});
   if (post_obj === null) return null;
   post_obj._id = post_obj._id.toString();
   for(let i = 0; i < post_obj.watchlist.length; i++){
-    post_obj.watchlist[i] = post_obj.watchlist[i].toString
+    post_obj.watchlist[i] = post_obj.watchlist[i].toString()
   }
   return post_obj;
 }
-export async function update_cve_info(_id, cve){//todo: add validation
-  /*
-   * Given a _id and a cve, (both as strings) update the cve of a post
-   * Returns the updated post
-   */
-  const postsCollection = await posts();
-  await postsCollection.updateOne({_id: new ObjectId(_id)}, {$set: 
-    {
-      cve: cve
-    }});
-  return await get_post_by_id(_id)
-}
+
+// DEPRECATED
+//export async function update_cve_info(_id, cve){//todo: add validation
+//   /*
+//    * Given a _id and a cve, (both as strings) update the cve of a post
+//    * Returns the updated post
+//    */
+//   const postsCollection = await posts();
+//   await postsCollection.updateOne({_id: new ObjectId(_id)}, {$set: 
+//     {
+//       cve: cve
+//     }});
+//   return await get_post_by_id(_id)
+// }
 
 export async function get_all_posts(){
   /*
   It does what it says...
   WARNING: This will take a little bit to run.
+  ETA to run (full db): ~30 seconds - 1 minute
+  For all posts, the _id and user ids in the watchlist will be converted to strings.
   */
- const postsCollection = await posts()
- return await postsCollection.find().toArray()
+  const postsCollection = await posts()
+  let posts_arr = await postsCollection.find().toArray()
+  for(let i = 0; i < posts_arr.length; i++){
+    posts_arr[i]._id = posts_arr[i]._id.toString()
+    for(let k = 0; i < posts_arr[i].watchlist.length; k++){
+      posts_arr[i].watchlist[k] = posts_arr[i].watchlist[k].toString()
+    }
+  }
+  return posts_arr
 }
 
 export async function watchlist_post(_id, user_id){
   /*Adds a userid to a postid watchlist
    *Inputs: _id: post _id (string), user_id: user _id (string)
-   *Returns: Updated post 
+   *Returns: Updated post
   /*TODO: Validation */
+  let user_obj = await get_user_by_id(user_id)
+  if(!user_obj){
+    throw new Error("No user found")
+  }
   let post_obj = await get_post_by_id(_id)
   if(!post_obj){
     throw new Error("No post found")
   }
-  if(post_obj.watchlist.contains(user_id)){
+  let update
+  if(post_obj.watchlist.includes(user_id)){
+    console.log("hi")
     update = {
-      $pull: { downvotes: new ObjectId(user_id) },
-    };
+      $pull: { watchlist: new ObjectId(user_id) },
+    }
   }else{
     update = {
       $addToSet: { watchlist: new ObjectId(user_id) },
     }
   }
   const postsCollection = await posts();
-  await postsCollection.updateOne({ _id: new ObjectId(commentId) }, update,);
+  await postsCollection.updateOne({ _id: new ObjectId(_id) }, update,);
   return await get_post_by_id(_id)
 }
