@@ -4,9 +4,9 @@ import { get_post_by_id, watchlist_post } from "@server/mongodb/posts";
 // export async function GET(request){
 
 // }
-export async function POST(request){
+export async function POST(request, { params }){
   /*
-  TODO: Validation 
+  TODO: Validation, error handling
   */
   const user = await requireUser(request.headers.get("authorization"));
   const { _id } = await params;
