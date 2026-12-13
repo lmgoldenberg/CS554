@@ -2,7 +2,8 @@ import {ObjectId} from 'mongodb';
 import {users} from './mongoCollections.js';
 
 //creates the user on their first sign in, and refreshes their username and email on every later one
-export async function sync_user({uid, email, name}){
+export async function sync_user({uid, email, name, email_verified}){
+  // email_verified comes from the firebase token,, notifications only go to verified emails
   const now = new Date()
   const usersCollection = await users()
   //stops two sign ins at the same moment from creating the same user twice
@@ -10,7 +11,7 @@ export async function sync_user({uid, email, name}){
   const user = await usersCollection.findOneAndUpdate(
     {firebaseUid: uid},
     {
-      $set: {username: name ?? 'Anonymous', email, lastLoggedIn: now},
+      $set: {username: name ?? 'Anonymous', email, emailVerified: email_verified === true, lastLoggedIn: now},
       $setOnInsert: {role: 1, notificationEnabled: true, createdAt: now, lastUpdatedAt: now}
     },
     {upsert: true, returnDocument: 'after'}
@@ -19,7 +20,7 @@ export async function sync_user({uid, email, name}){
   return user
 }
 
-//returns null if the user does not exist
+//returns null if the user does not exissot
 export async function get_user_by_id(_id){
   const usersCollection = await users()
   const user = await usersCollection.findOne({_id: new ObjectId(_id)})
