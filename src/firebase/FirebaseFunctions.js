@@ -98,7 +98,7 @@ export async function updateNotifications(notificationEnabled) {
 //same message whether or not the account exists, so this can't be used to check which emails have accounts
 export async function doPasswordReset(email) {
   try {
-    await sendPasswordResetEmail(auth, email, returnTo('/siginin'))
+    await sendPasswordResetEmail(auth, email, returnTo('/signin'))
   } catch(e) {
     if (e.code !== 'auth/user-not-found') throw e
   }
