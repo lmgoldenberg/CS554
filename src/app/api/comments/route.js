@@ -2,6 +2,8 @@ import { requireUser } from "@server/firebase/authHelpers.js";
 import { createComment } from "@server/mongodb/comments.js";
 import { ObjectId } from "mongodb";
 import { get_post_by_id } from "@server/mongodb/posts.js";
+import { sendEmail } from "@server/nodemailer/sendEmail.js";
+import { get_user_by_id } from "@server/mongodb/users.js";
 
 export async function POST(request) {
   try {
@@ -39,6 +41,53 @@ export async function POST(request) {
     }
 
     const comment = await createComment(body, user._id.toString(), postId);
+
+    try {
+      // after comment is created, send email notif to users in watchlist
+      // builds an arr of email addresses, the user that created the comment will be skipped
+      let watchlist = post.watchlist || [];
+      if (watchlist.length > 0) {
+        const title = post.title.trim() || "Untitled Post";
+        const subject = `New Activity on Post: ${title}`;
+        const text = `A new comment has been added to the post "${title}".\n\nComment: ${body}`;
+        const recipients = [];
+
+        for (let i = 0; i < watchlist.length; i++) {
+          if (ObjectId.isValid(watchlist[i])) {
+            if (watchlist[i].toString() === user._id.toString()) {
+              continue;
+            }
+            const watchlistUser = await get_user_by_id(watchlist[i]);
+            if (
+              watchlistUser &&
+              watchlistUser.notificationEnabled &&
+              watchlistUser.emailVerified
+            ) {
+              if (
+                typeof watchlistUser.email !== "string" ||
+                !watchlistUser.email.trim()
+              ) {
+                continue;
+              }
+              recipients.push(watchlistUser.email);
+            }
+          } else {
+            throw new Error(
+              `Invalid user ID in post watchlist: ${watchlist[i]}`,
+            );
+          }
+        }
+
+        if (recipients.length > 0) {
+          await sendEmail(recipients, subject, text);
+        }
+      }
+    } catch (error) {
+      console.error(
+        "Error sending email notifications after comment creation:",
+        error,
+      );
+    }
 
     return Response.json(comment, { status: 201 });
   } catch (error) {
