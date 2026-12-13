@@ -20,6 +20,7 @@ export default function SignUp(){
     try{
       await doCreateUserWithEmailAndPassword(email.value, passwordOne.value, displayName.value)
       // redirect to sign in page
+      alert('Account created, check your email for a link to verify')
       router.push('/signin')
     }catch(e){
       setError(getErrorMessage(e))
