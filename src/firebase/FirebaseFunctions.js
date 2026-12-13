@@ -8,7 +8,8 @@ import {
   EmailAuthProvider,
   reauthenticateWithCredential,
   updatePassword,
-  sendEmailVerification
+  sendEmailVerification,
+  sendPasswordResetEmail
 } from 'firebase/auth';
 import {auth} from './FirebaseConfig';
 
@@ -94,6 +95,16 @@ export async function updateNotifications(notificationEnabled) {
   return response.json()
 }
 
+//same message whether or not the account exists, so this can't be used to check which emails have accounts
+export async function doPasswordReset(email) {
+  try {
+    await sendPasswordResetEmail(auth, email, returnTo('/siginin'))
+  } catch(e) {
+    if (e.code !== 'auth/user-not-found') throw e
+  }
+}
+
+
 // error mappings
 
 const errorMessages = {
@@ -106,7 +117,8 @@ const errorMessages = {
   'auth/too-many-requests': 'Too many attempts, please try again later',
   'auth/network-request-failed': 'Could not reach the server, check your connection',
   'auth/popup-blocked': 'Allow pop-ups for this site to sign in with Google',
-  'auth/account-exists-with-different-credential': 'An account with this email already exists, sign in with your password'
+  'auth/account-exists-with-different-credential': 'An account with this email already exists, sign in with your password',
+  'auth/missing-email': 'Please enter your email address'
 }
 
 //turns a firebase error code into a message users can read
