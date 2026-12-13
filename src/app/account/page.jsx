@@ -3,8 +3,17 @@
 import {useContext, useEffect, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {AuthContext} from '@/context/AuthContext';
-import {getAccount, updateNotifications} from '@/firebase/FirebaseFunctions';
+import {getAccount, updateNotifications, refreshEmailVerified} from '@/firebase/FirebaseFunctions';
+import VerifyEmail from '@/components/VerifyEmail';
 import ChangePassword from '@/components/ChangePassword';
+
+async function loadAccount(){
+  // check firebase again if email is not verified yet
+  const account = await getAccount()
+  if (account.emailVerified) return account
+  await refreshEmailVerified()
+  return getAccount()
+}
 
 export default function Account(){
   const {currentUser, loadingUser} = useContext(AuthContext)
@@ -19,7 +28,7 @@ export default function Account(){
       router.replace('/signin')
       return
     }
-    getAccount().then(setAccount).catch((e) => setError(e.message))
+    loadAccount().then(setAccount).catch((e) => setError(e.message))
   }, [currentUser, loadingUser, router])
 
   async function handleNotifications(e){
@@ -39,6 +48,7 @@ export default function Account(){
         <>
           <p>Name: {account.username}</p>
           <p>Email: {account.email}</p>
+          <VerifyEmail verified={account.emailVerified}/>
           <p>Member since {new Date(account.createdAt).toLocaleDateString()}</p>
           <h2>Notifications</h2>
           <label className='checkbox'>

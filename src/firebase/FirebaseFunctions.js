@@ -7,7 +7,8 @@ import {
   updateProfile,
   EmailAuthProvider,
   reauthenticateWithCredential,
-  updatePassword
+  updatePassword,
+  sendEmailVerification
 } from 'firebase/auth';
 import {auth} from './FirebaseConfig';
 
@@ -22,11 +23,23 @@ async function syncUser(){
   if(!response.ok) throw new Error('Could not load your account, please sign in again')
 }
 
+// the link in the email should send the user back to our page
+function returnTo(path){
+  return {url: window.location.origin +path}
+}
+
 //firebase signs new users in right away, so sign them out to send them to the sign in page
 export async function doCreateUserWithEmailAndPassword(email, password, displayName){
   await createUserWithEmailAndPassword(auth, email, password)
   await updateProfile(auth.currentUser, {displayName})
   await syncUser()
+  // account already exissts so a failed email should not stop signup
+  try {
+    await sendEmailVerification(auth.currentUser, returnTo('/signin'))
+  }
+  catch (e) {
+    console.error(e)
+  }
   await signOut(auth)
 }
 
@@ -49,6 +62,16 @@ export async function doChangePassword(email, oldPassword, newPassword) {
   await reauthenticateWithCredential(auth.currentUser, credential)
   await updatePassword(auth.currentUser, newPassword)
   await signOut(auth)
+}
+
+export async function doSendEmailVerification() {
+  await sendEmailVerification(auth.currentUser, returnTo('/account'))
+}
+
+// refresh the account information after email verified
+export async function refreshEmailVerified() {
+  await auth.currentUser.reload()
+  if (auth.currentUser.emailVerified) await syncUser()
 }
 
 export async function getAccount() {
