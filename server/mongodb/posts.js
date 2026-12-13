@@ -1,9 +1,3 @@
-//might rename posts to threads, if you have an opinion on this or if you have a better name pls lmk
-/*
- * TODO
- * Watch Post
- * Vote post (0 = Clear votes, 1 = upvote, -1 = downvote)
- */
 import axios from 'axios'
 import {posts} from './mongoCollections.js';
 import {ObjectId} from 'mongodb';
@@ -12,8 +6,9 @@ function sleep(ms) { //for the api, sleeps for the input in ms, https://stackove
 }
 import {get_user_by_id} from './users.js'
 
-export async function get_cve_bulk(startIndex=0, resultsperPage=2000){ //todo later: add fail check, add validation
+export async function get_cve_bulk(startIndex=0, resultsperPage=2000){
   /*
+   * WARNING: THIS FUNCTION HAS NO INPUT VALIDATION SINCE IT IS INTERNAL USE ONLY 
    * Inputs
    * startIndex: each CVE is indexed 0 through (totalResults-1), (totalResults = 445339 as of writing this), so if startIndex is 20, it will skip CVEs indexed 0 through 19.
    * resultsPerPage: how many CVEs you want returned on API response, the max is 2000
@@ -26,10 +21,8 @@ export async function get_cve_bulk(startIndex=0, resultsperPage=2000){ //todo la
 }
 export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
   /*
-   * WARNING: THIS FUNCTION WILL TAKE A WHILE TO RUN, AND MAY POTENTIALLY INFINITE LOOP, IT IS FOR INTERNAL USE ONLY, DO NOT CALL THIS FUNCTION ON RUNTIME
-   * ETAS
-   * Add all cves (emtpy db): ~7h maximum, probably faster haven't done a timed test yet besides letting it run while i sleep
-   * Add or update all cves (full db): TBD
+   * WARNING: THIS FUNCTION WILL TAKE A WHILE TO RUN(~3h max), AND MAY POTENTIALLY INFINITE LOOP, IT IS FOR INTERNAL USE ONLY, DO NOT CALL THIS FUNCTION ON RUNTIME
+   * WARNING: THIS FUNCTION HAS NO INPUT VALIDATION SINCE IT IS INTERNAL USE ONLY 
    * It will populate your DB with all of the CVEs from the nvid database
    * 
    * Inputs: startIndex(optional): int, cap(optional): int, prevArr(optional): array of cves in cve schema format
@@ -195,12 +188,20 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
   }
 }
 
-export async function get_post_by_id(_id){//todo: add validation
+export async function get_post_by_id(_id){
   /*
    * Find a post by the id of the of the post, input this value as a string
    * If a post is found, it will return it, with it's _id member of the post document as a string instead of an object id, and all of the ids in its watchlist converted to strings too.
    * If no post is found, it will return null (i can change this to a throw or something else just let me know)
-   */
+  */
+
+  if (typeof _id !== "string") throw new Error("_id must be a string");
+  if (_id.trim().length === 0)
+  throw new Error("_id cannot be an empty string");
+  _id = _id.trim();
+  if (!ObjectId.isValid(_id))
+  throw new Error("_id is not a valid ObjectId");
+
   const postsCollection = await posts()
   let post_obj = await postsCollection.findOne({_id: new ObjectId(_id)});
   if (post_obj === null) return null;
@@ -210,12 +211,19 @@ export async function get_post_by_id(_id){//todo: add validation
   }
   return post_obj;
 }
-export async function get_post_by_cve_id(cve_id){//todo: add validation
+export async function get_post_by_cve_id(cve_id){
   /*
    * Find a post by the cve_id of the cve of post, input this value as a string
    * If a post is found, it will return it, with it's _id member of the post document as a string instead of an object id, and all of the ids in its watchlist converted to strings too.
    * If no post is found, it will return null (i can change this to a throw or something else just let me know)
    */
+
+  if (typeof cve_id !== "string") throw new Error("cve_id must be a string");
+  if (cve_id.trim().length === 0)
+  throw new Error("cve_id cannot be an empty string");
+  cve_id = cve_id.trim();
+  //if needed, will add checks to ensure its in the format CVE-YEAR-NUMBER, might deprecate this function in the future so part of why i'm not doing it now
+
   const postsCollection = await posts()
   let post_obj = await postsCollection.findOne({"cve.cve_id": cve_id});
   if (post_obj === null) return null;
@@ -262,15 +270,32 @@ export async function watchlist_post(_id, user_id){
   /*Adds a userid to a postid watchlist
    *Inputs: _id: post _id (string), user_id: user _id (string)
    *Returns: Updated post
-  /*TODO: Validation */
+  */
+  if (typeof _id !== "string") throw new Error("_id must be a string");
+  if (_id.trim().length === 0)
+  throw new Error("_id cannot be an empty string");
+  _id = _id.trim();
+  if (!ObjectId.isValid(_id))
+  throw new Error("_id is not a valid ObjectId");
+
+  if (typeof user_id !== "string") throw new Error("user_id must be a string");
+  if (user_id.trim().length === 0)
+  throw new Error("user_id cannot be an empty string");
+  user_id = user_id.trim();
+  if (!ObjectId.isValid(user_id))
+  throw new Error("user_id is not a valid ObjectId");
+
+  let post_obj = await get_post_by_id(_id)
+
+  if(!post_obj){
+    throw new Error("No post found")
+  }
+
   let user_obj = await get_user_by_id(user_id)
   if(!user_obj){
     throw new Error("No user found")
   }
-  let post_obj = await get_post_by_id(_id)
-  if(!post_obj){
-    throw new Error("No post found")
-  }
+
   let update
   if(post_obj.watchlist.includes(user_id)){
     console.log("hi")
@@ -285,4 +310,55 @@ export async function watchlist_post(_id, user_id){
   const postsCollection = await posts();
   await postsCollection.updateOne({ _id: new ObjectId(_id) }, update,);
   return await get_post_by_id(_id)
+}
+export async function get_post_page(pagenum, amt_per_page=50){
+  /*
+   * Gets posts in a page style format, default is 50 but another value can be passed.
+   * Inputs: pagenum (positive int above 0), amt_per_page (positive int above 0, optional)
+   * Returns: an object of the following structure
+   * {
+   *   total_pages: int
+   *   current_page: int
+   *   show_previous: bool
+   *   show_next: bool
+   *   data: array of posts, with the length being the amount of amt_per_page.
+   * }
+   * pagination rules follow the same as assignment 5, pasted below for reference
+   * On page 1: show only a “Next Page” button.
+   * On page 2 and beyond: show both “Previous Page” and “Next Page” buttons.
+   * On the last page: show only a “Previous Page” button.
+   * If there is only one page, do not show either button.
+   * 
+   */
+  //https://www.geeksforgeeks.org/mongodb/how-to-perform-a-find-operation-with-limit-and-skip-in-mongodb-using-node-js/
+  if(typeof pagenum !== 'number') throw new Error("pagenum not a number")
+  if(!Number.isSafeInteger(pagenum)) throw new Error("pagenum not a safe int")
+  if(pagenum < 1) throw new Error("pagenum less than 1")
+
+  if(typeof amt_per_page !== 'number') throw new Error("amt_per_page not a number")
+  if(!Number.isSafeInteger(amt_per_page)) throw new Error("amt_per_page not a safe int")
+  if(amt_per_page < 1) throw new Error("amt_per_page less than 1")
+
+  const postsCollection = await posts()
+  let posts_arr = await postsCollection.find({}, {skip: ((pagenum-1)*amt_per_page),limit: amt_per_page}).toArray()
+  for(let i = 0; i < posts_arr.length; i++){
+    posts_arr[i]._id = posts_arr[i]._id.toString()
+    for(let k = 0; i < posts_arr[i].watchlist.length; k++){
+      posts_arr[i].watchlist[k] = posts_arr[i].watchlist[k].toString()
+    }
+  }
+  //https://www.geeksforgeeks.org/mongodb/mongodb-countdocuments-method/
+  //https://www.w3tutorials.net/blog/nodejs-integer-division/
+  let retobj = {total_pages: Math.ceil(await postsCollection.countDocuments({})/amt_per_page),current_page: pagenum, show_previous: false, show_next: false, data: posts_arr}
+  if((retobj.total_pages !== 1)){
+    if(retobj.current_page === retobj.total_pages){
+      retobj.show_previous = true;
+    }else if(retobj.current_page === 1){
+      retobj.show_next = true;
+    }else{
+      retobj.show_previous = true;
+      retobj.show_next = true;
+    }
+  }
+  return retobj
 }

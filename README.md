@@ -37,7 +37,7 @@ Upload structured JSON asset inventories at `/logs` to detect potential CVEs, ca
 npm test
 ```
 ### Run Seed File
-Warning: This file will take a while to run. It is dependent on how many CVEs you add to the DB (default is all, and ~7h maximum)
+Warning: This file will take a while to run. It is dependent on how many CVEs you add to the DB (default is all, and ~3h maximum)
 ```sh
 npm seed
 ```
