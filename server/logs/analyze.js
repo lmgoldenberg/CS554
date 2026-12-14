@@ -1,4 +1,4 @@
-import {cpeMatchesSoftware} from '../nvd/cveLookup.js';
+import { cpeMatchesSoftware } from '../nvd/cveLookup.js';
 
 export const MAX_LOG_FILE_BYTES = 2 * 1024 * 1024;
 export const MAX_ASSETS = 500;
@@ -323,8 +323,8 @@ export function parseVersion(v) {
     .slice(0, 4)
     .map((part) => {
       const match = /^(\d+)([a-z]*)$/i.exec(part.trim());
-      if (!match) return {num: 0, suffix: ''};
-      return {num: parseInt(match[1], 10) || 0, suffix: match[2].toLowerCase()};
+      if (!match) return { num: 0, suffix: '' };
+      return { num: parseInt(match[1], 10) || 0, suffix: match[2].toLowerCase() };
     });
 }
 
@@ -333,8 +333,8 @@ export function compareVersions(a, b) {
   const y = parseVersion(b);
   const length = Math.max(x.length, y.length);
   for (let i = 0; i < length; i++) {
-    const left = x[i] || {num: 0, suffix: ''};
-    const right = y[i] || {num: 0, suffix: ''};
+    const left = x[i] || { num: 0, suffix: '' };
+    const right = y[i] || { num: 0, suffix: '' };
     if (left.num !== right.num) return left.num - right.num;
     if (left.suffix !== right.suffix) {
       return left.suffix < right.suffix ? -1 : 1;
@@ -350,7 +350,7 @@ function badRequest(message) {
   return err;
 }
 
-//checks that the uploaded json has the {assets: [{hostname, os, software: [{name, version}]}]} shape before we run any matching, lmk if we need to bump the 500 asset / 200 software limits
+//checks that the uploaded json has the {assets: [{hostname, os, software: [{name, version}]}]} shape before we run any matching,
 export function validateLogPayload(input) {
   if (
     !input ||
@@ -513,7 +513,7 @@ export function analyzeLogs(input, cveCatalog = BUILTIN_CVE_CATALOG) {
           (f) => f.hostname === asset.hostname && f.cveId === cve.cveId && f.version === sw.version
         );
         if (!alreadyRecorded) {
-          const {affectedProducts, fromNvdOrPosts, ...publicCve} = cve;
+          const { affectedProducts, fromNvdOrPosts, ...publicCve } = cve;
           findings.push({
             ...publicCve,
             hostname: asset.hostname,

@@ -13,6 +13,7 @@ export default function Navigation(){
       <Link href='/'>CVE Tracker</Link>
       {!loadingUser && (
         <div className='nav-links'>
+          <Link className='button' href='/logs'>Log Ingestion</Link>
           {currentUser ? (
             <>
               <Link href='/account'>{currentUser.displayName}</Link>
