@@ -29,6 +29,14 @@ test('first sign in creates a regular user', async () => {
   assert.equal(user.role, 1)
 })
 
+test('sync saves whether the email is verified', async() => {
+  const unverified = await sync_user(alice)
+  assert.equal(unverified.emailVerified, false)
+
+  const verified = await sync_user({...alice, email_verified: true})
+  assert.equal(verified.emailVerified, true)
+})
+
 test('later sign ins update the email but keep the id, role and createdAt', async () => {
   const first = await sync_user(alice)
   const usersCollection = await users()
