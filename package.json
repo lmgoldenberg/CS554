@@ -10,7 +10,8 @@
         "start": "next start",
         "test": "npm run test:server",
         "test:server": "firebase emulators:exec --only auth --project demo-cs554 \"node --env-file=.env.test --test --test-concurrency=1 'server/tests/**/*.test.js'\"",
-        "emulators": "firebase emulators:start --only auth --project demo-cs554"
+        "emulators": "firebase emulators:start --only auth --project demo-cs554",
+        "seed": "node server/seed.js"
     },
     "author": "",
     "pledge": "I pledge my honor that I have abided by the Stevens Honor System",
