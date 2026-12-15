@@ -3,6 +3,8 @@
 import {useContext, useEffect, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {AuthContext} from '@/context/AuthContext';
+import styles from '@/components/logs/LogIngestion.module.css';
+import authStyles from '@/components/auth/auth.module.css';
 import {getAccount, updateNotifications, refreshEmailVerified} from '@/firebase/FirebaseFunctions';
 import VerifyEmail from '@/components/VerifyEmail';
 import ChangePassword from '@/components/ChangePassword';
@@ -25,7 +27,7 @@ export default function Account(){
     //wait until firebase knows if someone is signed in
     if(loadingUser) return
     if(!currentUser){
-      router.replace('/signin')
+      router.replace('/signin?next=/account')
       return
     }
     loadAccount().then(setAccount).catch((e) => setError(e.message))
@@ -42,22 +44,55 @@ export default function Account(){
 
   return (
     <main>
-      <h1>Account</h1>
-      {error && <p className='error' role='alert'>{error}</p>}
-      {currentUser && account && (
-        <>
-          <p>Name: {account.username}</p>
-          <p>Email: {account.email}</p>
-          <VerifyEmail verified={account.emailVerified}/>
-          <p>Member since {new Date(account.createdAt).toLocaleDateString()}</p>
-          <h2>Notifications</h2>
-          <label className='checkbox'>
-            <input type='checkbox' checked={account.notificationEnabled} onChange={handleNotifications} />
-            Email me when there is new activity on CVEs in my watchlist
-          </label>
-          <ChangePassword />
-        </>
-      )}
+      <div className={styles.wrapper}>
+        <div className={styles.pageHeader}>
+          <div>
+            <h1>My Account</h1>
+            <p className={styles.subtitle}>Your profile, notifications and password.</p>
+          </div>
+        </div>
+
+        {error && <p className='error' role='alert'>{error}</p>}
+        {!account && !error && <p className={styles.muted}>Loading your account...</p>}
+
+        {currentUser && account && (
+          <div className={authStyles.accountColumns}>
+            <div>
+              <section className={styles.card}>
+                <div className={styles.cardHeader}>
+                  <h2>Profile</h2>
+                </div>
+                <dl className={authStyles.details}>
+                  <div>
+                    <dt>Name</dt>
+                    <dd>{account.username}</dd>
+                  </div>
+                  <div>
+                    <dt>Email</dt>
+                    <dd>{account.email}</dd>
+                  </div>
+                  <div>
+                    <dt>Member since</dt>
+                    <dd>{new Date(account.createdAt).toLocaleDateString()}</dd>
+                  </div>
+                </dl>
+                <VerifyEmail verified={account.emailVerified}/>
+              </section>
+
+              <section className={styles.card}>
+                <div className={styles.cardHeader}>
+                  <h2>Notifications</h2>
+                </div>
+                <label className='checkbox'>
+                  <input type='checkbox' checked={account.notificationEnabled} onChange={handleNotifications} />
+                  Email me when there is new activity on CVEs in my watchlist
+                </label>
+              </section>
+            </div>
+            <ChangePassword />
+          </div>
+        )}
+      </div>
     </main>
   )
 }

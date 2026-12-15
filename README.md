@@ -42,6 +42,8 @@ This app lets you:
 New accounts are regular users. To make the first admin, sign in to the app once with that account, then run:
 ```sh
 npm run set-role -- someone@example.com admin
+```
+This changes the database set in `.env`. After that, admins can change roles on the Admin page (`/admin`). Use `user` instead of `admin` to undo it.
 
 ## OpenSearch Setup (Optional)
 

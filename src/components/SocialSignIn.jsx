@@ -3,6 +3,7 @@
 import {useRouter} from 'next/navigation';
 import {doSocialSignIn, getErrorMessage} from '@/firebase/FirebaseFunctions';
 import {getNextPage} from '@/lib/nextPage';
+import authStyles from '@/components/auth/auth.module.css';
 
 export default function SocialSignIn({setError}){
   const router = useRouter()
@@ -19,9 +20,13 @@ export default function SocialSignIn({setError}){
     }
   }
 
-return (
-  <button type='button' className='button google' onClick={handleClick}>
-    <img src='/images/google-logo.svg' alt='' width={18} height={18} />
-    Continue with Google
-  </button>
-)}
+  return (
+    <>
+      <p className={authStyles.divider}>or</p>
+      <button type='button' className='button google' onClick={handleClick}>
+        <img src='/images/google-logo.svg' alt='' width={18} height={18} />
+        Continue with Google
+      </button>
+    </>
+  )
+}

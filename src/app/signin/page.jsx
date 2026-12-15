@@ -1,6 +1,9 @@
 'use client';
 
 import {useState} from 'react';
+import Link from 'next/link';
+import styles from '@/components/logs/LogIngestion.module.css';
+import authStyles from '@/components/auth/auth.module.css';
 import {useRouter} from 'next/navigation';
 import {doSignInWithEmailAndPassword, getErrorMessage, doPasswordReset} from '@/firebase/FirebaseFunctions';
 import SocialSignIn from '@/components/SocialSignIn';
@@ -46,16 +49,20 @@ export default function SignIn(){
 
   return (
     <main>
-      <h1>Sign in</h1>
-      {error && <p className='error' role='alert'>{error}</p>}
-      {message && <p role='status'>{message}</p>}
-      <form onSubmit={handleSignIn}>
-        <label>Email <input name='email' type='email' required /></label>
-        <label>Password <input name='password' type='password' autoComplete='current-password' required /></label>
-        <button type='submit' className='button primary'>Sign in</button>
-        <button type='button' className='button' onClick={handlePasswordReset}>Forogt password?</button>
-      </form>
-      <SocialSignIn setError={setError} />
+      <div className={authStyles.authCard}>
+        <h1>Sign in</h1>
+        <p className={styles.subtitle}>Welcome back.</p>
+        {error && <p className='error' role='alert'>{error}</p>}
+        {message && <p className={styles.muted} role='status'>{message}</p>}
+        <form onSubmit={handleSignIn}>
+          <label>Email <input name='email' type='email' autoComplete='email' required /></label>
+          <label>Password <input name='password' type='password' autoComplete='current-password' required /></label>
+          <button type='submit' className='button primary'>Sign in</button>
+          <button type='button' className={styles.linkBtn} onClick={handlePasswordReset}>Forgot password?</button>
+        </form>
+        <SocialSignIn setError={setError} />
+        <p className={authStyles.switchPage}>New here? <Link href='/signup'>Sign up</Link></p>
+      </div>
     </main>
   )
 }
