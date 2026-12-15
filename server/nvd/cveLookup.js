@@ -43,24 +43,46 @@ export function parseCpe23(criteria) {
   };
 }
 
+export function parseCpe22(criteria) {
+  if (typeof criteria !== 'string' || !criteria.startsWith('cpe:/')) {
+    return null;
+  }
+  const parts = criteria.slice(5).split(':');
+  if (parts.length < 3) return null;
+  return {
+    part: parts[0],
+    vendor: parts[1],
+    product: parts[2],
+    version: parts[3] || ''
+  };
+}
+
+const DISTRO_VENDORS = new Set([
+  'fedoraproject',
+  'fedora',
+  'debian',
+  'ubuntu',
+  'canonical',
+  'redhat',
+  'red hat',
+  'oracle',
+  'netapp',
+  'siemens',
+  'suse',
+  'opensuse',
+  'alpine',
+  'almalinux',
+  'rocky',
+  'centos'
+]);
+
 function cpeProductMatches(cpe, softwareName) {
   const candidates = getCandidateNames(softwareName);
   const cpeProduct = normalizeToken(cpe.product);
   const cpeVendorProduct = normalizeToken(`${cpe.vendor} ${cpe.product}`);
   const cpeVendor = normalizeToken(cpe.vendor);
 
-  //skip OS-distro wrapper CPEs unless the user actually passed an OS name
-  const distroVendors = new Set([
-    'fedoraproject',
-    'debian',
-    'ubuntu',
-    'canonical',
-    'redhat',
-    'oracle',
-    'netapp',
-    'siemens'
-  ]);
-  if (cpe.part === 'o' && distroVendors.has(cpeVendor)) {
+  if (cpe.part === 'o' && DISTRO_VENDORS.has(cpeVendor)) {
     return false;
   }
 
@@ -71,12 +93,122 @@ function cpeProductMatches(cpe, softwareName) {
   return false;
 }
 
-//checks whether a list of NVD cpeMatch entries affects (softwareName, softwareVersion)
+function cleanVersionValue(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^v(?=\d)/i, '');
+}
+
+function isNumericVersionBound(raw) {
+  const cleaned = cleanVersionValue(raw);
+  if (!cleaned || cleaned === '*' || cleaned === '-') return false;
+  // Ignore git commit SHAs (e.g. 8be23943c7e3231f66d226ca931c76f93be98412)
+  if (/^[0-9a-f]{12,40}$/i.test(cleaned)) return false;
+  return /^\d+(?:[.p-][a-z0-9]+)*$/i.test(cleaned);
+}
+
+function cve5ProductMatches(entry, softwareName) {
+  const vendorNorm = normalizeToken(entry.vendor);
+  if (DISTRO_VENDORS.has(vendorNorm)) {
+    return false;
+  }
+  if (
+    typeof entry.collectionURL === 'string' &&
+    /redhat\.com|debian\.org|ubuntu\.com/i.test(entry.collectionURL)
+  ) {
+    return false;
+  }
+
+  const candidates = getCandidateNames(softwareName);
+  const entryNames = [
+    normalizeToken(entry.product),
+    normalizeToken(entry.packageName),
+    normalizeToken(`${entry.vendor || ''} ${entry.product || ''}`)
+  ].filter(Boolean);
+
+  for (const cand of candidates) {
+    if (entryNames.includes(cand)) return true;
+  }
+
+  if (Array.isArray(entry.cpes)) {
+    for (const cpeStr of entry.cpes) {
+      const parsed = parseCpe23(cpeStr) || parseCpe22(cpeStr);
+      if (parsed && cpeProductMatches(parsed, softwareName)) return true;
+    }
+  }
+
+  return false;
+}
+
+function cve5VersionMatches(versions, softwareVersion, compareFn) {
+  if (!Array.isArray(versions) || !versions.length) return false;
+
+  for (const ver of versions) {
+    if (!ver || String(ver.status || '').toLowerCase() !== 'affected') continue;
+    if (String(ver.versionType || '').toLowerCase() === 'git') continue;
+
+    const rawVer = String(ver.version || '').trim();
+    const opMatch = /^(<=|<|>=|>|=)\s*(.+)$/.exec(rawVer);
+    if (opMatch) {
+      const [, op, boundRaw] = opMatch;
+      if (!isNumericVersionBound(boundRaw)) continue;
+      const bound = cleanVersionValue(boundRaw);
+      const cmp = compareFn(softwareVersion, bound);
+      if (op === '<=' && cmp <= 0) return true;
+      if (op === '<' && cmp < 0) return true;
+      if (op === '>=' && cmp >= 0) return true;
+      if (op === '>' && cmp > 0) return true;
+      if (op === '=' && cmp === 0) return true;
+      continue;
+    }
+
+    const hasUpperBound =
+      (ver.lessThan && ver.lessThan !== '*') ||
+      (ver.lessThanOrEqual && ver.lessThanOrEqual !== '*');
+
+    if (hasUpperBound) {
+      const lowerOk =
+        rawVer && rawVer !== '0' && isNumericVersionBound(rawVer)
+          ? compareFn(softwareVersion, cleanVersionValue(rawVer)) >= 0
+          : true;
+
+      let upperOk = false;
+      if (ver.lessThan && isNumericVersionBound(ver.lessThan)) {
+        upperOk = compareFn(softwareVersion, cleanVersionValue(ver.lessThan)) < 0;
+      } else if (ver.lessThanOrEqual && isNumericVersionBound(ver.lessThanOrEqual)) {
+        upperOk = compareFn(softwareVersion, cleanVersionValue(ver.lessThanOrEqual)) <= 0;
+      }
+
+      if (lowerOk && upperOk) return true;
+      continue;
+    }
+
+    if (rawVer && rawVer !== '0' && isNumericVersionBound(rawVer)) {
+      if (compareFn(softwareVersion, cleanVersionValue(rawVer)) === 0) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+//checks whether a list of NVD cpeMatch or CVE 5.x affected_products entries affects (softwareName, softwareVersion)
 export function cpeMatchesSoftware(cpeList, softwareName, softwareVersion, compareFn) {
   if (!Array.isArray(cpeList) || !cpeList.length) return false;
 
   for (const entry of cpeList) {
     if (!entry || entry.vulnerable === false) continue;
+
+    //CVE 5.x format ({ vendor, product, packageName, versions, cpes })
+    if (!entry.criteria && (entry.product || entry.packageName || Array.isArray(entry.versions))) {
+      if (!cve5ProductMatches(entry, softwareName)) continue;
+      if (cve5VersionMatches(entry.versions, softwareVersion, compareFn)) {
+        return true;
+      }
+      continue;
+    }
+
     const parsed = parseCpe23(entry.criteria);
     if (!parsed) continue;
     if (!cpeProductMatches(parsed, softwareName)) continue;
@@ -126,10 +258,10 @@ function extractMetrics(metrics = {}) {
     const score = Number(item?.cvssData?.baseScore);
     const severity = item?.cvssData?.baseSeverity || item?.baseSeverity;
     if (Number.isFinite(score) && severity) {
-      return {score, severity};
+      return { score, severity };
     }
   }
-  return {score: 0, severity: 'Unknown'};
+  return { score: 0, severity: 'Unknown' };
 }
 
 //turns a raw NVD 2.0 cve object into our internal catalog + posts.js compatible format
@@ -140,7 +272,7 @@ export function normalizeNvdCve(cveObj) {
   const eng = descriptions.find((d) => d.lang === 'en');
   const description = eng?.value || 'No English description available.';
 
-  const {score, severity} = extractMetrics(cveObj.metrics);
+  const { score, severity } = extractMetrics(cveObj.metrics);
 
   const cpeMatches = [];
   for (const config of cveObj.configurations || []) {
@@ -150,10 +282,10 @@ export function normalizeNvdCve(cveObj) {
           cpeMatches.push({
             vulnerable: true,
             criteria: match.criteria,
-            ...(match.versionStartIncluding ? {versionStartIncluding: match.versionStartIncluding} : {}),
-            ...(match.versionStartExcluding ? {versionStartExcluding: match.versionStartExcluding} : {}),
-            ...(match.versionEndIncluding ? {versionEndIncluding: match.versionEndIncluding} : {}),
-            ...(match.versionEndExcluding ? {versionEndExcluding: match.versionEndExcluding} : {})
+            ...(match.versionStartIncluding ? { versionStartIncluding: match.versionStartIncluding } : {}),
+            ...(match.versionStartExcluding ? { versionStartExcluding: match.versionStartExcluding } : {}),
+            ...(match.versionEndIncluding ? { versionEndIncluding: match.versionEndIncluding } : {}),
+            ...(match.versionEndExcluding ? { versionEndExcluding: match.versionEndExcluding } : {})
           });
         }
       }
@@ -205,10 +337,10 @@ async function fetchNvdQuery(queryParams, fetchFn) {
   });
 
   if (response.status === 429 || response.status === 403) {
-    return {rateLimited: true, totalResults: 0, vulnerabilities: []};
+    return { rateLimited: true, totalResults: 0, vulnerabilities: [] };
   }
   if (!response.ok) {
-    return {rateLimited: false, totalResults: 0, vulnerabilities: []};
+    return { rateLimited: false, totalResults: 0, vulnerabilities: [] };
   }
 
   const data = await response.json();
@@ -219,10 +351,10 @@ async function fetchNvdQuery(queryParams, fetchFn) {
   };
 }
 
-//queries NIST NVD by product name (jumping to the newest CVEs when there are >50 results) so range-based CVEs with CPEs match accurately
-export async function lookupNvdForProduct(softwareName, {fetchFn = fetch} = {}) {
+//queries NIST NVD by product name (jumping to the newest CVEs when there are >50 results) 
+export async function lookupNvdForProduct(softwareName, { fetchFn = fetch } = {}) {
   const cleanName = String(softwareName || '').trim();
-  if (!cleanName) return {cves: [], rateLimited: false};
+  if (!cleanName) return { cves: [], rateLimited: false };
 
   try {
     const firstPage = await fetchNvdQuery(
@@ -230,12 +362,12 @@ export async function lookupNvdForProduct(softwareName, {fetchFn = fetch} = {}) 
       fetchFn
     );
     if (firstPage.rateLimited) {
-      return {cves: [], rateLimited: true};
+      return { cves: [], rateLimited: true };
     }
 
     let rawVulns = firstPage.vulnerabilities;
 
-    //NVD returns oldest CVEs at startIndex=0, so grab the newest page when there are more than PAGE_SIZE results
+    //NVD returns oldest CVEs  
     if (firstPage.totalResults > PAGE_SIZE) {
       const tailStart = Math.max(0, firstPage.totalResults - PAGE_SIZE);
       const newestPage = await fetchNvdQuery(
@@ -243,7 +375,7 @@ export async function lookupNvdForProduct(softwareName, {fetchFn = fetch} = {}) 
         fetchFn
       );
       if (newestPage.rateLimited) {
-        return {cves: rawVulns.map((v) => normalizeNvdCve(v?.cve)).filter(Boolean), rateLimited: true};
+        return { cves: rawVulns.map((v) => normalizeNvdCve(v?.cve)).filter(Boolean), rateLimited: true };
       }
       if (newestPage.vulnerabilities.length) {
         rawVulns = newestPage.vulnerabilities;
@@ -258,9 +390,9 @@ export async function lookupNvdForProduct(softwareName, {fetchFn = fetch} = {}) 
       }
     }
 
-    return {cves: [...byId.values()], rateLimited: false};
+    return { cves: [...byId.values()], rateLimited: false };
   } catch {
-    return {cves: [], rateLimited: false};
+    return { cves: [], rateLimited: false };
   }
 }
 
@@ -269,9 +401,9 @@ export async function lookupNvdForSoftware(
   softwareName,
   softwareVersion,
   compareFn,
-  {fetchFn = fetch} = {}
+  { fetchFn = fetch } = {}
 ) {
-  const productResult = await lookupNvdForProduct(softwareName, {fetchFn});
+  const productResult = await lookupNvdForProduct(softwareName, { fetchFn });
   const candidates = [...productResult.cves];
 
   //also do a quick exact "<product> <version>" query in case an older CVE mentions the exact version string
@@ -288,7 +420,6 @@ export async function lookupNvdForSoftware(
         }
       }
     } catch {
-      //non-fatal
     }
   }
 

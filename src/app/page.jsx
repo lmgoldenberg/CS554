@@ -1,14 +1,5 @@
-import Link from 'next/link';
+import CveExplorer from '@/components/cves/CveExplorer';
 
 export default function Home() {
-  return (
-    <main>
-      <h1>CVE Tracker</h1>
-      <p>
-        <Link className='button primary' href='/logs'>
-          Open Log Ingestion
-        </Link>
-      </p>
-    </main>
-  );
+  return <CveExplorer />;
 }

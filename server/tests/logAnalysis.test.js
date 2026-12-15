@@ -132,3 +132,51 @@ test('cpeMatchesSoftware matches NVD CPE exact and range criteria', () => {
   assert.equal(cpeMatchesSoftware(cpes, 'Redis', '6.2.5', compareVersions), true);
   assert.equal(cpeMatchesSoftware(cpes, 'Redis', '6.2.7', compareVersions), false);
 });
+
+test('cpeMatchesSoftware matches seeded CVE 5.x product/versions and skips git SHAs and distro wrappers', () => {
+  const roxyAffected = [
+    {vendor: 'roxy-wi', product: 'roxy-wi', versions: [{version: '<= 8.2.6.4', status: 'affected'}]}
+  ];
+  assert.equal(cpeMatchesSoftware(roxyAffected, 'roxy-wi', '8.2.6.4', compareVersions), true);
+  assert.equal(cpeMatchesSoftware(roxyAffected, 'roxy-wi', '8.2.7', compareVersions), false);
+
+  const routerAffected = [
+    {
+      vendor: 'decolua',
+      product: '9router',
+      versions: [
+        {version: '0', lessThan: '0.4.44', versionType: 'semver', status: 'affected'},
+        {version: '0.4.44', versionType: 'semver', status: 'unaffected'}
+      ]
+    }
+  ];
+  assert.equal(cpeMatchesSoftware(routerAffected, '9router', '0.4.43', compareVersions), true);
+  assert.equal(cpeMatchesSoftware(routerAffected, '9router', '0.4.44', compareVersions), false);
+
+  const gitShaOnly = [
+    {
+      vendor: 'hestiacp',
+      product: 'hestiacp',
+      versions: [
+        {
+          version: '0',
+          lessThan: '8be23943c7e3231f66d226ca931c76f93be98412',
+          versionType: 'git',
+          status: 'affected'
+        }
+      ]
+    }
+  ];
+  assert.equal(cpeMatchesSoftware(gitShaOnly, 'hestiacp', '1.0.0', compareVersions), false);
+
+  const distroOnly = [
+    {
+      vendor: 'Red Hat',
+      product: 'Red Hat Enterprise Linux 10',
+      packageName: 'sssd',
+      defaultStatus: 'affected',
+      versions: [{version: '0:2.12.0-3.el10_2.1', lessThan: '*', status: 'unaffected'}]
+    }
+  ];
+  assert.equal(cpeMatchesSoftware(distroOnly, 'sssd', '2.10.0', compareVersions), false);
+});

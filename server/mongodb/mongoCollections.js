@@ -15,7 +15,7 @@ const getCollectionFn = (collection) => {
   };
 };
 
-//mongodb collections for the project (I added logs here for the log ingestion reports)
+//mongodb collections for the project
 export const posts = getCollectionFn('posts');
 export const comments = getCollectionFn('comments');
 export const users = getCollectionFn('users');
