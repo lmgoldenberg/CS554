@@ -6,7 +6,7 @@ import {AuthContext} from '@/context/AuthContext';
 import {doSignOut} from '@/firebase/FirebaseFunctions';
 
 export default function Navigation(){
-  const {currentUser, loadingUser} = useContext(AuthContext)
+  const {currentUser, isAdmin, loadingUser} = useContext(AuthContext)
 
   return (
     <nav className='navbar'>
@@ -16,6 +16,7 @@ export default function Navigation(){
           <Link className='button' href='/logs'>Log Ingestion</Link>
           {currentUser ? (
             <>
+              {isAdmin && <Link className='button' href='/admin'>Admin</Link>}
               <Link className='button' href='/watchlist'>My Watchlist</Link>
               <Link className='button' href='/account'>My Account</Link>
               <button className='button' onClick={doSignOut}>Sign out</button>

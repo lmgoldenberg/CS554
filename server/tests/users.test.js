@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {requireUser, requireAdmin, requireAuth} from '../firebase/authHelpers.js';
 import {users} from '../mongodb/mongoCollections.js';
 import {closeConnection} from '../mongodb/mongoConnections.js';
-import {sync_user, get_user_by_id, update_user_notifications} from '../mongodb/users.js';
+import {sync_user, get_user_by_id, update_user_notifications, get_all_users, set_user_role} from '../mongodb/users.js';
 import {clearEmulatorUsers, createTestUser, createGoogleTestUser} from './helpers/emulator.js';
 
 const alice = {uid: 'alice-uid', email: 'alice@test.com', name: 'Alice'}
@@ -127,4 +127,28 @@ test('signing in with Google creates a user with their Google name', async () =>
   assert.equal(user.username, 'Gina Google')
   assert.equal(user.email, 'gina@gmail.com')
   assert.equal(user.role, 1)
+})
+
+test('get_all_users returns everyone with string ids', async () => {
+  const {_id} = await sync_user(alice)
+  await sync_user({uid: 'bob-uid', email: 'bob@test.com', name: 'Bob'})
+  const allUsers = await get_all_users()
+  assert.equal(allUsers.length, 2)
+  assert.ok(allUsers.some((user) => user._id === _id))
+})
+
+test('set_user_role makes a user an admin, and signing in again keeps it', async () => {
+  const {_id} = await sync_user(alice)
+  assert.equal((await set_user_role(_id, 0)).role, 0)
+  assert.equal((await sync_user(alice)).role, 0)
+})
+
+test('set_user_role only accepts 0 or 1 and a real user', async () => {
+  const {_id} = await sync_user(alice)
+  for(const role of [2, '0', null, undefined]){
+    await assert.rejects(set_user_role(_id, role), {status: 400})
+  }
+  await assert.rejects(set_user_role('abc', 0), {status: 400})
+  assert.equal(await set_user_role('000000000000000000000000', 0), null)
+  assert.equal((await get_user_by_id(_id)).role, 1)
 })

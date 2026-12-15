@@ -37,6 +37,12 @@ This app lets you:
    - [http://localhost:3000](http://localhost:3000) to search CVEs
    - [http://localhost:3000/logs](http://localhost:3000/logs) to run the sample inventory or upload a `.json` file (max 2 MB)
 
+## Admin Accounts
+
+New accounts are regular users. To make the first admin, sign in to the app once with that account, then run:
+```sh
+npm run set-role -- someone@example.com admin
+
 ## OpenSearch Setup (Optional)
 
 If `OPENSEARCH_URL` is not set, the app automatically uses MongoDB. To enable OpenSearch locally with Docker:
