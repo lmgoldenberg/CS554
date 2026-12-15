@@ -16,7 +16,7 @@ export default function Navigation(){
           <Link className='button' href='/logs'>Log Ingestion</Link>
           {currentUser ? (
             <>
-              <Link href='/account'>{currentUser.displayName}</Link>
+              <Link className='button' href='/account'>My Account</Link>
               <button className='button' onClick={doSignOut}>Sign out</button>
             </>
           ) : (
