@@ -13,12 +13,18 @@ export default function SignUp(){
     e.preventDefault()
     setError('')
     const {displayName, email, passwordOne, passwordTwo} = e.target.elements
+    //required still accepts a name made only of spaces
+    const name = displayName.value.trim()
+    if(!name){
+      setError('Please enter your name')
+      return
+    }
     if(passwordOne.value !== passwordTwo.value){
       setError('Passwords do not match')
       return
     }
     try{
-      await doCreateUserWithEmailAndPassword(email.value, passwordOne.value, displayName.value)
+      await doCreateUserWithEmailAndPassword(email.value, passwordOne.value, name)
       // redirect to sign in page
       alert('Account created, check your email for a link to verify')
       router.push('/signin')

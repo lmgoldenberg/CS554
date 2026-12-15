@@ -11,7 +11,7 @@ export async function sync_user({uid, email, name, email_verified}){
   const user = await usersCollection.findOneAndUpdate(
     {firebaseUid: uid},
     {
-      $set: {username: name ?? 'Anonymous', email, emailVerified: email_verified === true, lastLoggedIn: now},
+      $set: {username: name?.trim() || 'Anonymous', email, emailVerified: email_verified === true, lastLoggedIn: now},
       $setOnInsert: {role: 1, notificationEnabled: true, createdAt: now, lastUpdatedAt: now}
     },
     {upsert: true, returnDocument: 'after'}

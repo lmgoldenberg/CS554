@@ -29,6 +29,18 @@ test('first sign in creates a regular user', async () => {
   assert.equal(user.role, 1)
 })
 
+test('a missing or blank name is saved as Anonymous', async () => {
+  for(const name of [undefined, '', '   ']){
+    const user = await sync_user({...alice, name})
+    assert.equal(user.username, 'Anonymous')
+  }
+})
+
+test('spaces around a name are removed', async () => {
+  const user = await sync_user({...alice, name: '  Alice  '})
+  assert.equal(user.username, 'Alice')
+})
+
 test('sync saves whether the email is verified', async() => {
   const unverified = await sync_user(alice)
   assert.equal(unverified.emailVerified, false)
