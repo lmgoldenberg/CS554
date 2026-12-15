@@ -4,6 +4,7 @@ import {useEffect, useRef, useState} from 'react';
 import Link from 'next/link';
 import {searchCves, syncCvesToOpenSearch} from '@/lib/cvesApi';
 import styles from '@/components/logs/LogIngestion.module.css';
+import postStyles from '@/components/posts/posts.module.css';
 import SeverityBadge from '@/components/logs/SeverityBadge.jsx';
 import HighlightText from '@/components/logs/HighlightText.jsx';
 import OpenSearchStatusPill from '@/components/logs/OpenSearchStatusPill.jsx';
@@ -367,8 +368,7 @@ export default function CveExplorer() {
                   return (
                     <article key={post._id} className={styles.cveCard}>
                       <div className={styles.cveCardHead}>
-                        <strong className={styles.mono}>{cve.cve_id || post.title}</strong>
-                        <div className={styles.actionGroup}>
+                          <Link href={`/posts/${post._id}`} className={`${styles.mono} ${postStyles.link}`}><strong>{cve.cve_id || post.title}</strong></Link>                        <div className={styles.actionGroup}>
                           {cve.known_exploited && <span className={styles.kevPill}>CISA KEV</span>}
                           <SeverityBadge severity={displaySeverity} />
                           <span className={styles.badge}>CVSS {score}</span>
