@@ -213,7 +213,7 @@ export async function get_post_by_id(_id){
   try{ //i forgot to get comments in my previous pr, now its here, comments are only gotten for the by id request since no need for the rest
     post_obj.comments = await getCommentsByPostId(_id)
   }catch(e){
-    post_obj.comments = []//adjust this to any value you'd like to have an error for failed to get comments on frontend!
+    post_obj.comments = null//adjust this to any value you'd like to have an error for failed to get comments on frontend!
   }
   return post_obj;
 }
@@ -241,7 +241,7 @@ export async function get_post_by_cve_id(cve_id){
   try{ //i forgot to get comments in my previous pr, now its here, comments are only gotten for the by id request since no need for the rest
     post_obj.comments = await getCommentsByPostId(post_obj._id)
   }catch(e){
-    post_obj.comments = []//adjust this to any value you'd like to have an error for failed to get comments on frontend!
+    post_obj.comments = null//adjust this to any value you'd like to have an error for failed to get comments on frontend!
   }
   return post_obj;
 }
@@ -278,7 +278,7 @@ export async function get_all_posts(){
     try{ //i forgot to get comments in my previous pr, now its here, comments are only gotten for the by id request since no need for the rest
       posts_arr[i].comments = await getCommentsByPostId(posts_arr[i]._id)
     }catch(e){
-      posts_arr[i].comments = []//adjust this to any value you'd like to have an error for failed to get comments on frontend!
+      posts_arr[i].comments = null//adjust this to any value you'd like to have an error for failed to get comments on frontend!
     }
   }
   return posts_arr
