@@ -1,13 +1,6 @@
-import SeverityBadge from '@/components/logs/SeverityBadge';
+import CveBadges from './CveBadges';
 import styles from '@/components/logs/LogIngestion.module.css';
 import postStyles from './posts.module.css';
-
-//severity is saved as 'CRITICAL', the badge expects 'Critical'
-function formatSeverity(severity){
-  const clean = String(severity || '').toLowerCase()
-  if(!clean || clean === 'unknown') return 'Unknown'
-  return clean[0].toUpperCase() + clean.slice(1)
-}
 
 function productName({vendor, product, packageName}){
   const name = product && product !== 'n/a' ? product : packageName
@@ -60,7 +53,6 @@ function isWebLink(url){
 }
 
 export default function CveDetails({cve, action}){
-  const score = typeof cve.cvss_score === 'number' ? `CVSS ${cve.cvss_score.toFixed(1)}` : 'Not scored'
   const published = cve.published_date
     ? new Date(cve.published_date).toLocaleDateString(undefined, {year: 'numeric', month: 'long', day: 'numeric'})
     : 'Unknown date'
@@ -76,9 +68,7 @@ export default function CveDetails({cve, action}){
           <h1 className={styles.mono}>{cve.cve_id}</h1>
           <p className={styles.subtitle}>Published {published}</p>
           <div className={postStyles.headerBadges}>
-            {cve.known_exploited && <span className={styles.kevPill}>CISA KEV</span>}
-            <SeverityBadge severity={formatSeverity(cve.severity)} />
-            <span className={styles.badge}>{score}</span>
+            <CveBadges cve={cve} />
           </div>
         </div>
         {action}
