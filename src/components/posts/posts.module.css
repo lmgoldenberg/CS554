@@ -1,0 +1,69 @@
+.headerBadges {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.6rem;
+}
+
+.description {
+  margin: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.plainList {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plainList li + li {
+  padding-top: 0.6rem;
+  border-top: 1px solid #e6edf2;
+}
+
+.reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.link {
+  color: var(--accent-dark);
+  overflow-wrap: anywhere;
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+/* cuts long descriptions off after 3 lines */
+.summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* keeps the button at the bottom when cards next to each other have different heights */
+.cardAction {
+  margin-top: auto;
+}
+
+.watchBox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+@media (max-width: 540px) {
+  .watchBox {
+    align-items: flex-start;
+  }
+}

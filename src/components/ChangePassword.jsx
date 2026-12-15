@@ -1,6 +1,7 @@
 'use client'
 
 import { useContext, useState} from "react";
+import styles from "@/components/logs/LogIngestion.module.css";
 import { AuthContext } from "@/context/AuthContext";
 import { doChangePassword, getErrorMessage } from "@/firebase/FirebaseFunctions";
 
@@ -31,8 +32,10 @@ export default function ChangePassword() {
     }
 
     return (
-        <>
-        <h2>Change password</h2>
+        <section className={styles.card}>
+        <div className={styles.cardHeader}>
+            <h2>Change password</h2>
+        </div>
         {error && <p className='error' role='alert'>{error}</p>}
         <form onSubmit={handleChangePassword}>
             <label>Current password <input name='currentPassword' type='password' autoComplete='current-password' required /></label>
@@ -40,7 +43,7 @@ export default function ChangePassword() {
             <label>Confirm new password <input name='newPasswordTwo' type='password' autoComplete='new-password' required /></label>
             <button type='submit' className='button primary'>Change password</button>
         </form>
-        </>
+        </section>
     )
 
 
