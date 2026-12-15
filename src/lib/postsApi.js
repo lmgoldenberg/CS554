@@ -22,3 +22,11 @@ export async function toggleWatchlist(id){
   if(!response.ok) throw new Error(data.error ?? 'Could not update your watchlist')
   return data
 }
+
+//the server reads the user from the login token, so there is no id to send
+export async function getWatchlist(){
+  const response = await fetch('/api/users/watchlist', {headers: await getAuthHeaders()})
+  const data = await response.json()
+  if(!response.ok) throw new Error(data.error ?? 'Could not load your watchlist')
+  return data
+}

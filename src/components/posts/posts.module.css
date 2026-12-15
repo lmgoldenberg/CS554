@@ -41,6 +41,20 @@
   color: var(--text);
 }
 
+/* cuts long descriptions off after 3 lines */
+.summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* keeps the button at the bottom when cards next to each other have different heights */
+.cardAction {
+  margin-top: auto;
+}
+
 .watchBox {
   display: flex;
   flex-direction: column;
