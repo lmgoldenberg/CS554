@@ -6,6 +6,8 @@ import {
   voteComment,
 } from "@server/mongodb/comments.js";
 import { ObjectId } from "mongodb";
+import { posts_comments_cache } from "@server/redis/redis"
+import xss from "xss"
 
 export async function POST(request, { params }) {
   try {
@@ -32,7 +34,7 @@ export async function POST(request, { params }) {
     ) {
       return Response.json({ error: "Invalid comment ID" }, { status: 400 });
     }
-    const comment = await getCommentById(commentId);
+    const comment = await getCommentById(xss(commentId));
 
     if (!comment) {
       return Response.json({ error: "Comment not found" }, { status: 404 });
@@ -46,11 +48,11 @@ export async function POST(request, { params }) {
     }
 
     const updatedComment = await voteComment(
-      commentId,
-      user._id.toString(),
-      vote,
+      xss(commentId),
+      xss(user._id.toString()),
+      Number(xss(vote)),
     );
-
+    await posts_comments_cache.flushDb();
     return Response.json(updatedComment, { status: 200 });
   } catch (error) {
     return Response.json(
@@ -72,14 +74,14 @@ export async function DELETE(request, { params }) {
     ) {
       return Response.json({ error: "Invalid comment ID" }, { status: 400 });
     }
-    const comment = await getCommentById(commentId);
+    const comment = await getCommentById(xss(commentId));
 
     if (!comment) {
       return Response.json({ error: "Comment not found" }, { status: 404 });
     }
 
     if (
-      comment.authorId.toString() !== user._id.toString() &&
+      comment.authorId.toString() !== xss(user._id.toString()) &&
       user.role !== 0
     ) {
       return Response.json(
@@ -88,7 +90,8 @@ export async function DELETE(request, { params }) {
       );
     }
 
-    const deletedInfo = await deleteComment(commentId);
+    const deletedInfo = await deleteComment(xss(commentId));
+    await posts_comments_cache.flushDb();
     return Response.json(deletedInfo, { status: 200 });
   } catch (error) {
     return Response.json(
@@ -131,20 +134,21 @@ export async function PATCH(request, { params }) {
       );
     }
 
-    const comment = await getCommentById(commentId);
+    const comment = await getCommentById(xss(commentId));
 
     if (!comment) {
       return Response.json({ error: "Comment not found" }, { status: 404 });
     }
 
-    if (comment.authorId.toString() !== user._id.toString()) {
+    if (comment.authorId.toString() !== xss(user._id.toString())) {
       return Response.json(
         { error: "You are not authorized to edit this comment" },
         { status: 403 },
       );
     }
 
-    const updatedComment = await patchComment(commentId, body);
+    const updatedComment = await patchComment(xss(commentId), xss(body));
+    await posts_comments_cache.flushDb();
     return Response.json(updatedComment, { status: 200 });
   } catch (error) {
     return Response.json(

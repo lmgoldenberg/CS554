@@ -1,21 +1,40 @@
 import {requireUser} from '@server/firebase/authHelpers.js';
 import {update_user_notifications} from '@server/mongodb/users.js';
+import { users_cache } from "@server/redis/redis"
+import xss from "xss"
 
 export async function GET(request){
   try{
+    let redisKey = "users:"+request.headers.get('authorization')
+    let redisItem;
+    try{
+      let x = await users_cache.get(redisKey)
+      redisItem = JSON.parse(x)
+    }catch{
+      redisItem = null
+    }
+    if(redisItem){
+      console.log("users_cache hit " + "redacted") //not printing key in console.log for users since it contains auth token 
+      return Response.json(redisItem)
+    }else{
+      console.log("users_cache miss " + "redacted")
+    }
     const user = await requireUser(request.headers.get('authorization'))
+    await users_cache.set(redisKey,JSON.stringify(user))
     return Response.json(user)
   }catch(e){
     return Response.json({error: e.error ?? 'Error fetching user account'}, {status: e.status ?? 500})
   }
 }
 
-export async function PATCH(request){
+export async function PATCH(request){//body notification needs xss maybe, should be fine since its a bool, but also better safe than sorry is the approach for xss
   try{
     const user = await requireUser(request.headers.get('authorization'))
     //a missing or invalid JSON body becomes null, so the check below returns a 400
     const body = await request.json().catch(() => null)
-    return Response.json(await update_user_notifications(user._id, body?.notificationEnabled))
+    let retval = await update_user_notifications(user._id, body?.notificationEnabled) //changing this from being a one-liner just so cache can be cleared
+    await users_cache.flushDb()
+    return Response.json(retval)
   }catch(e){
     return Response.json({error: e.error ?? 'Error patching user account'}, {status: e.status ?? 500})
   }

@@ -5,7 +5,7 @@ function sleep(ms) { //for the api, sleeps for the input in ms, https://stackove
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 import {get_user_by_id} from './users.js'
-
+import { getCommentsByPostId } from './comments.js';
 export async function get_cve_bulk(startIndex=0, resultsperPage=2000){
   /*
    * WARNING: THIS FUNCTION HAS NO INPUT VALIDATION SINCE IT IS INTERNAL USE ONLY 
@@ -166,7 +166,7 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
         _id: new ObjectId(),
         title: processed_cve_info.cve_id,
         cve: processed_cve_info,
-        comments: [],
+        //comments: [], this is now a calculated value instead of being stored in the db, this was a change from a while ago that i forgot to account for, now it is accounted for!
         watchlist: []
       }
       bulk_write_query_arr.push({insertOne: new_post})
@@ -193,6 +193,7 @@ export async function get_post_by_id(_id){
    * Find a post by the id of the of the post, input this value as a string
    * If a post is found, it will return it, with it's _id member of the post document as a string instead of an object id, and all of the ids in its watchlist converted to strings too.
    * If no post is found, it will return null (i can change this to a throw or something else just let me know)
+   * This function will also return the array of comments objects associated with it, accessed by the key comments
   */
 
   if (typeof _id !== "string") throw new Error("_id must be a string");
@@ -209,6 +210,11 @@ export async function get_post_by_id(_id){
   for(let i = 0; i < post_obj.watchlist.length; i++){
     post_obj.watchlist[i] = post_obj.watchlist[i].toString()
   }
+  try{ //i forgot to get comments in my previous pr, now its here, comments are only gotten for the by id request since no need for the rest
+    post_obj.comments = await getCommentsByPostId(_id)
+  }catch(e){
+    post_obj.comments = []//adjust this to any value you'd like to have an error for failed to get comments on frontend!
+  }
   return post_obj;
 }
 export async function get_post_by_cve_id(cve_id){
@@ -216,6 +222,7 @@ export async function get_post_by_cve_id(cve_id){
    * Find a post by the cve_id of the cve of post, input this value as a string
    * If a post is found, it will return it, with it's _id member of the post document as a string instead of an object id, and all of the ids in its watchlist converted to strings too.
    * If no post is found, it will return null (i can change this to a throw or something else just let me know)
+   * This function will also return the array of comments objects associated with it, accessed by the key comments
    */
 
   if (typeof cve_id !== "string") throw new Error("cve_id must be a string");
@@ -230,6 +237,11 @@ export async function get_post_by_cve_id(cve_id){
   post_obj._id = post_obj._id.toString();
   for(let i = 0; i < post_obj.watchlist.length; i++){
     post_obj.watchlist[i] = post_obj.watchlist[i].toString()
+  }
+  try{ //i forgot to get comments in my previous pr, now its here, comments are only gotten for the by id request since no need for the rest
+    post_obj.comments = await getCommentsByPostId(post_obj._id)
+  }catch(e){
+    post_obj.comments = []//adjust this to any value you'd like to have an error for failed to get comments on frontend!
   }
   return post_obj;
 }
@@ -254,6 +266,7 @@ export async function get_all_posts(){
   WARNING: This will take a little bit to run.
   ETA to run (full db): ~30 seconds - 1 minute
   For all posts, the _id and user ids in the watchlist will be converted to strings.
+  This function will also return the array of comments objects associated with it, accessed by the key comments in each array member.
   */
   const postsCollection = await posts()
   let posts_arr = await postsCollection.find().toArray()
@@ -261,6 +274,11 @@ export async function get_all_posts(){
     posts_arr[i]._id = posts_arr[i]._id.toString()
     for(let k = 0; i < posts_arr[i].watchlist.length; k++){
       posts_arr[i].watchlist[k] = posts_arr[i].watchlist[k].toString()
+    }
+    try{ //i forgot to get comments in my previous pr, now its here, comments are only gotten for the by id request since no need for the rest
+      posts_arr[i].comments = await getCommentsByPostId(posts_arr[i]._id)
+    }catch(e){
+      posts_arr[i].comments = []//adjust this to any value you'd like to have an error for failed to get comments on frontend!
     }
   }
   return posts_arr
@@ -323,6 +341,7 @@ export async function get_post_page(pagenum, amt_per_page=50){
    *   show_next: bool
    *   data: array of posts, with the length being the amount of amt_per_page.
    * }
+   * This function will also return the array of comments objects associated with it, accessed by the key comments in each .data member
    * pagination rules follow the same as assignment 5, pasted below for reference
    * On page 1: show only a “Next Page” button.
    * On page 2 and beyond: show both “Previous Page” and “Next Page” buttons.
@@ -345,6 +364,11 @@ export async function get_post_page(pagenum, amt_per_page=50){
     posts_arr[i]._id = posts_arr[i]._id.toString()
     for(let k = 0; i < posts_arr[i].watchlist.length; k++){
       posts_arr[i].watchlist[k] = posts_arr[i].watchlist[k].toString()
+    }
+    try{ //i forgot to get comments in my previous pr, now its here, comments are only gotten for the by id request since no need for the rest
+      posts_arr[i].comments = await getCommentsByPostId(posts_arr[i]._id)
+    }catch(e){
+      posts_arr[i].comments = []//adjust this to any value you'd like to have an error for failed to get comments on frontend!
     }
   }
   //https://www.geeksforgeeks.org/mongodb/mongodb-countdocuments-method/

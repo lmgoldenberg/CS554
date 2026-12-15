@@ -4,7 +4,8 @@ import { ObjectId } from "mongodb";
 import { get_post_by_id } from "@server/mongodb/posts.js";
 import { sendEmail } from "@server/nodemailer/sendEmail.js";
 import { get_user_by_id } from "@server/mongodb/users.js";
-
+import { posts_comments_cache } from "@server/redis/redis"
+import xss from "xss"
 export async function POST(request) {
   try {
     const user = await requireUser(request.headers.get("authorization"));
@@ -32,7 +33,7 @@ export async function POST(request) {
       return Response.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
-    const post = await get_post_by_id(postId);
+    const post = await get_post_by_id(xss(postId));
     if (!post) {
       return Response.json(
         { error: "Cannot create comment for given postId" },
@@ -40,16 +41,16 @@ export async function POST(request) {
       );
     }
 
-    const comment = await createComment(body, user._id.toString(), postId);
-
+    const comment = await createComment(xss(body), xss(user._id.toString()), xss(postId));
+    await posts_comments_cache.flushDb();
     try {
       // after comment is created, send email notif to users in watchlist
       // builds an arr of email addresses, the user that created the comment will be skipped
       let watchlist = post.watchlist || [];
       if (watchlist.length > 0) {
         const title = post.title.trim() || "Untitled Post";
-        const subject = `New Activity on Post: ${title}`;
-        const text = `A new comment has been added to the post "${title}".\n\nComment: ${body}`;
+        const subject = `New Activity on Post: ${xss(title)}`;
+        const text = `A new comment has been added to the post "${xss(title)}".\n\nComment: ${xss(body)}`;
         const recipients = [];
 
         for (let i = 0; i < watchlist.length; i++) {
@@ -57,7 +58,7 @@ export async function POST(request) {
             if (watchlist[i].toString() === user._id.toString()) {
               continue;
             }
-            const watchlistUser = await get_user_by_id(watchlist[i]);
+            const watchlistUser = await get_user_by_id(xss(watchlist[i]));
             if (
               watchlistUser &&
               watchlistUser.notificationEnabled &&
@@ -73,7 +74,7 @@ export async function POST(request) {
             }
           } else {
             throw new Error(
-              `Invalid user ID in post watchlist: ${watchlist[i]}`,
+              `Invalid user ID in post watchlist: ${xss(watchlist[i])}`,
             );
           }
         }
