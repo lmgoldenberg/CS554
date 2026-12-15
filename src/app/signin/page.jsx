@@ -4,6 +4,7 @@ import {useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {doSignInWithEmailAndPassword, getErrorMessage, doPasswordReset} from '@/firebase/FirebaseFunctions';
 import SocialSignIn from '@/components/SocialSignIn';
+import {getNextPage} from '@/lib/nextPage';
 
 export default function SignIn(){
   const [error, setError] = useState('')
@@ -17,7 +18,7 @@ export default function SignIn(){
     const {email, password} = e.target.elements
     try{
       await doSignInWithEmailAndPassword(email.value, password.value)
-      router.push('/')
+      router.push(getNextPage())
     }catch(e){
       setError(getErrorMessage(e))
     }

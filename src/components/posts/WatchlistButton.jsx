@@ -39,7 +39,7 @@ export default function WatchlistButton({post, userId, onUpdate}){
           {watching ? 'Remove from watchlist' : 'Add to watchlist'}
         </button>
       ) : (
-        <Link className='button primary' href='/signin'>Sign in to watch</Link>
+        <Link className='button primary' href={`/signin?next=/posts/${post._id}`}>Sign in to watch</Link>
       )}
       <span className={styles.muted}>{watchers === 1 ? '1 person watching' : `${watchers} people watching`}</span>
       {error && <p className='error' role='alert'>{error}</p>}
