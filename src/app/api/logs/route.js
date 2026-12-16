@@ -73,7 +73,7 @@ export async function GET(request) {
     const sort = searchParams.get('sort') || '';
     const page = Number(searchParams.get('page') || 1);
     const limit = Number(searchParams.get('limit') || 20);
-    let redisKey = "logs:"+xss(actor.ownerId)+":"+xss(search)+":"+xss(severity)+":"+xss(kevOnly)+":"+xss(sort)+":"+page.toString()+":"+limit.toString()
+    let redisKey = "logs:"+xss(actor.ownerId)+":"+xss(search)+":"+xss(severity)+":"+xss(kevOnly)+":"+xss(sort)+":"+page.toString()+":"+limit.toString()//page and limit are numbers, so they cannot be used to apply xss since they would convert to NaN and then error
     let redisItem;
 
     try{
@@ -95,11 +95,11 @@ export async function GET(request) {
 
     const {analyses, total, page: currentPage, limit: currentLimit, searchBackend} =
     await get_log_analyses_with_source({ //rexss me! - lewis
-      userId: actor.ownerId,
-      search,
-      severity,
-      kevOnly,
-      sort,
+      userId: xss(actor.ownerId),
+      search: xss(search),
+      severity: xss(severity),
+      kevOnly: xss(kevOnly),
+      sort: xss(sort),
       page,
       limit
     });
@@ -125,15 +125,19 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
+    console.log("OMG ROUTE HIT")
     assertSameOriginRequest(request);
     const actor = await resolveLogActor(request, {createGuestIfMissing: true});
     const {fileName, payload} = await parseUploadRequest(request);
+    console.log("INGESTION START")
     const analysis = await ingest_log_analysis({
       fileName,
       payload,
       userId: actor.ownerId
     });
+    console.log("INGESTION COMPLETE")
     await logs_cache.flushDb()
+    console.log("FLUSH AND ROUTE COMPLETE")
     return applyActorCookie(Response.json({analysis}, {status: 201}), actor);
   } catch (e) {
     return Response.json(

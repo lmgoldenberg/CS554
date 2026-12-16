@@ -37,7 +37,7 @@ export async function GET(request, context) {
       console.log("logs_cache miss " + redisKey)
     }
 
-    const analysis = await get_log_analysis_by_id(id, actor.ownerId);
+    const analysis = await get_log_analysis_by_id(xss(id), xss(actor.ownerId));
     await logs_cache.set(redisKey, JSON.stringify(analysis))
     if (!analysis) {
       return applyActorCookie(
@@ -70,7 +70,7 @@ export async function DELETE(request, context) {
       );
     }
     const {id} = await context.params;
-    const result = await delete_log_analysis(id, actor.ownerId);//rexss me! - lewis
+    const result = await delete_log_analysis(xss(id), xss(actor.ownerId));//rexss me! - lewis
     await logs_cache.flushDb() //choosing to flush even if nothing was deleted just as a safety precaution
     if (!result) {
       return applyActorCookie(
