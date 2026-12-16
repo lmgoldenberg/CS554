@@ -11,7 +11,6 @@ import {
 function sleep(ms) { //for the api, sleeps for the input in ms, https://stackoverflow.com/questions/951021/what-is-the-javascript-version-of-sleep
   return new Promise(resolve => setTimeout(resolve, ms));
 }
-import {get_user_by_id} from './users.js'
 import { getCommentsByPostId } from './comments.js';
 
 export async function get_cve_bulk(startIndex=0, resultsperPage=2000){

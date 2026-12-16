@@ -70,22 +70,41 @@ export async function GET(request) {
     const {searchParams} = new URL(request.url);
     const search = searchParams.get('search') || '';
     const severity = searchParams.get('severity') || '';
-    const kevOnly = searchParams.get('kevOnly') === 'true'; //im just going to redo this part manually in vscode instead of gh editor - lewis
+    const kevOnly = searchParams.get('kevOnly') === 'true';
     const sort = searchParams.get('sort') || '';
     const page = Number(searchParams.get('page') || 1);
     const limit = Number(searchParams.get('limit') || 20);
+    let redisKey = "logs:"+xss(actor.ownerId)+":"+xss(search)+":"+xss(severity)+":"+xss(kevOnly)+":"+xss(sort)+":"+page.toString()+":"+limit.toString()
+    let redisItem;
+
+    try{
+      let x = await logs_cache.get(redisKey)
+      if(x !== "null"){
+        redisItem = JSON.parse(x)
+      }else{
+        redisItem = x
+      }
+    }catch{
+      redisItem = null
+    }
+    if(redisItem){
+      console.log("logs_cache hit " + redisKey)
+      return applyActorCookie(Response.json(redisItem), actor)
+    }else{
+      console.log("logs_cache miss " + redisKey)
+    }
 
     const {analyses, total, page: currentPage, limit: currentLimit, searchBackend} =
-      await get_log_analyses_with_source({
-        userId: actor.ownerId,
-        search,
-        severity,
-        kevOnly,
-        sort,
-        page,
-        limit
-      });
-
+    await get_log_analyses_with_source({ //rexss me! - lewis
+      userId: actor.ownerId,
+      search,
+      severity,
+      kevOnly,
+      sort,
+      page,
+      limit
+    });
+    await logs_cache.set(redisKey, JSON.stringify({analyses, total, page:currentPage, limit:currentLimit, searchBackend, samplePayload:SAMPLE_LOG_PAYLOAD}))
     return applyActorCookie(
       Response.json({
         analyses,

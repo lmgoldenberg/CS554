@@ -17,7 +17,30 @@ export async function GET(request, context) {
       );
     }
     const {id} = await context.params;
-    const analysis = await get_log_analysis_by_id(id, actor.ownerId); //going to redo this manually since easier in vscode - lewis
+
+    let redisKey = "logsid:"+xss(id)
+    let redisItem
+    try{
+      let x = await logs_cache.get(redisKey)
+      if(x !== "null"){
+        redisItem = JSON.parse(x)
+      }else{
+        redisItem = x
+      }
+    }catch{
+      redisItem = null
+    }
+    if(redisItem){
+      console.log("logs_cache hit " + redisKey)
+      if(!analysis) return applyActorCookie(Response.json({ error: "Log analysis not found" }, {status: 404}), actor);
+      if(analysis = "null") return applyActorCookie(Response.json({ error: "Log analysis not found" }, {status: 404}), actor);
+      return applyActorCookie(Response.json({analysis: redisItem}), actor)
+    }else{
+      console.log("logs_cache miss " + redisKey)
+    }
+
+    const analysis = await get_log_analysis_by_id(id, actor.ownerId);
+    await logs_cache.set(redisKey, JSON.stringify(analysis))
     if (!analysis) {
       return applyActorCookie(
         Response.json({error: 'Log analysis not found'}, {status: 404}),
@@ -49,7 +72,7 @@ export async function DELETE(request, context) {
       );
     }
     const {id} = await context.params;
-    const result = await delete_log_analysis(id, actor.ownerId);//rexss me!
+    const result = await delete_log_analysis(id, actor.ownerId);//rexss me! - lewis
     await logs_cache.flushDb() //choosing to flush even if nothing was deleted just as a safety precaution
     if (!result) {
       return applyActorCookie(
