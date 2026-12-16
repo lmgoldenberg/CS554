@@ -148,3 +148,10 @@ input[type="checkbox"] {
   height: 1.1rem;
   accent-color: var(--accent-dark);
 }
+
+/* the links wrap onto several lines on phones, so let the nav scroll away */
+@media (max-width: 540px) {
+  .navbar {
+    position: static;
+  }
+}

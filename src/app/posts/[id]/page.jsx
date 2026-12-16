@@ -7,6 +7,7 @@ import {AuthContext} from '@/context/AuthContext';
 import {getAccount} from '@/firebase/FirebaseFunctions';
 import {getPost} from '@/lib/postsApi';
 import CveDetails from '@/components/posts/CveDetails';
+import CommentSection from '@/components/posts/CommentSection';
 import WatchlistButton from '@/components/posts/WatchlistButton';
 import styles from '@/components/logs/LogIngestion.module.css';
 import postStyles from '@/components/posts/posts.module.css';
@@ -37,8 +38,9 @@ export default function PostPage(){
   return (
     <main>
       <div className={styles.wrapper}>
-        <p>
+        <p className={postStyles.topLinks}>
           <Link className={postStyles.link} href='/'>Back to CVE search</Link>
+          {post?.comments && <a className={postStyles.link} href='#comments'>Comments ({post.comments.length})</a>}
         </p>
 
         {error && (
@@ -51,11 +53,15 @@ export default function PostPage(){
         {!post && !error && <p className={styles.muted}>Loading CVE...</p>}
 
         {post && (
-          <CveDetails
-            cve={post.cve}
-            action={<WatchlistButton post={post} userId={userId} onUpdate={setPost} />}
-          />
+          <>
+            <CveDetails
+              cve={post.cve}
+              action={<WatchlistButton post={post} userId={userId} onUpdate={setPost} />}
+            />
+            <CommentSection post={post} userId={userId} onChange={async () => setPost(await getPost(id))} />
+          </>
         )}
+
       </div>
     </main>
   )
