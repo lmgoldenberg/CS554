@@ -298,7 +298,6 @@ export async function watchlist_post(_id, user_id){
 
   let update
   if(post_obj.watchlist.includes(user_id)){
-    console.log("hi")
     update = {
       $pull: { watchlist: new ObjectId(user_id) },
     }

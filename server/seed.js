@@ -3,88 +3,57 @@ import * as postFunctions from "./mongodb/posts.js";
 import { closeConnection } from "./mongodb/mongoConnections.js";
 import { loadEnvFile } from "node:process"; // https://nodejs.org/learn/command-line/how-to-read-environment-variables-from-nodejs (and then vscode highlight info)
 loadEnvFile(".env");
-import { sync_user, update_user_notifications } from "./mongodb/users.js";
+import { sync_user } from "./mongodb/users.js";
 import { createComment } from "./mongodb/comments.js";
 import { posts } from "./mongodb/mongoCollections.js";
 import { ingest_log_analysis } from "./mongodb/logs.js";
 import { SAMPLE_LOG_PAYLOAD } from "./logs/analyze.js";
-import { createTestUser } from "./tests/helpers/emulator.js";
-const EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 
 //pass a number to the function to get approximately that many CVEs ex: build_posts(10000) will get approximately 10000 cves. Pass 0 or leave blank to get all.
-console.log(await postFunctions.build_posts());
+console.log(await postFunctions.build_posts(176000, 171000));
 
-// create test users
-// you can replace emails with your own to test email notif system
-async function createTestUsers(email, password = "password123") {
-  try {
-    return await createTestUser(email, password);
-  } catch (e) {
-    // ignore error if user exists
-    if (!e.message.includes("EMAIL_EXISTS")) {
-      throw e;
-    }
-  }
-
-  const res = await fetch(
-    `http://${EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, returnSecureToken: true }),
-    },
-  );
-
-  const data = await res.json();
-  if (!res.ok)
-    throw new Error("Could not sign in test user: " + JSON.stringify(data));
-  return { uid: data.localId, idToken: data.idToken, email };
+// create test users, simply for filling in data and cannot be used to log in
+async function createTestUsers(email) {
+  return { uid: email, email };
 }
 
-// test user one; email verified, notifications on
+// test user one
 const userAccount1 = await createTestUsers("test1@example.com");
 const user1 = await sync_user({
   uid: userAccount1.uid,
   email: userAccount1.email,
   name: "Test User 1",
-  email_verified: true,
 });
-await update_user_notifications(user1._id, true);
 
-// test user two; email not verified, notifications on (will not receive notifs since email is not verified)
+// test user two
 const userAccount2 = await createTestUsers("test2@example.com");
 const user2 = await sync_user({
   uid: userAccount2.uid,
   email: userAccount2.email,
   name: "Test User 2",
-  email_verified: false,
 });
-await update_user_notifications(user2._id, true);
 
-// test user three; email not verified, notifications off (will not receive notifs)
+// test user three
 const userAccount3 = await createTestUsers("test3@example.com");
 const user3 = await sync_user({
   uid: userAccount3.uid,
   email: userAccount3.email,
   name: "Test User 3",
-  email_verified: false,
 });
-await update_user_notifications(user3._id, false);
 
-// test user four & five; used to populate comments under these users
+// test user four & five
 const userAccount4 = await createTestUsers("test4@example.com");
 const user4 = await sync_user({
   uid: userAccount4.uid,
   email: userAccount4.email,
   name: "Test User 4-Commenter",
-  email_verified: true,
 });
+
 const userAccount5 = await createTestUsers("test5@example.com");
 const user5 = await sync_user({
   uid: userAccount5.uid,
   email: userAccount5.email,
   name: "Test User 5-Commenter",
-  email_verified: true,
 });
 
 // populate comments under user4 and user5
@@ -128,8 +97,18 @@ const watchUsers = [
   user2._id.toString(),
   user3._id.toString(),
 ];
-for (const userId of watchUsers) {
-  await postFunctions.watchlist_post(post1._id.toString(), userId);
+
+// prevent watchlist from toggling users if they are already in the watchlist
+const postId = post1._id.toString();
+
+if (postId) {
+  for (const userId of watchUsers) {
+    const post = await postFunctions.get_post_by_id(postId);
+
+    if (!post.watchlist.includes(userId)) {
+      await postFunctions.watchlist_post(post1._id.toString(), userId);
+    }
+  }
 }
 
 // create sample log analysis data for testing under user1
@@ -139,7 +118,7 @@ await ingest_log_analysis({
   userId: user1._id,
 });
 
-console.log("5 test users created");
+console.log("5 test users created: cannot be used to sign in");
 console.log(
   `Comments added under 2 posts titled: ${post1.title} and ${post2.title}`,
 );
