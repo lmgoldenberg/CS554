@@ -3,7 +3,7 @@ import * as postFunctions from "./mongodb/posts.js";
 import { closeConnection } from "./mongodb/mongoConnections.js";
 import { loadEnvFile } from "node:process"; // https://nodejs.org/learn/command-line/how-to-read-environment-variables-from-nodejs (and then vscode highlight info)
 loadEnvFile(".env");
-import { sync_user } from "./mongodb/users.js";
+import { sync_user, set_user_role } from "./mongodb/users.js";
 import { createComment } from "./mongodb/comments.js";
 import { posts } from "./mongodb/mongoCollections.js";
 import { ingest_log_analysis } from "./mongodb/logs.js";
@@ -56,11 +56,49 @@ const user5 = await sync_user({
   name: "Test User 5-Commenter",
 });
 
+// real logins for grading, these can sign in on the site
+async function createLogin(email, password, displayName) {
+  const send = async (action) => {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:${action}?key=${process.env.NEXT_PUBLIC_FIREBASE_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, displayName, returnSecureToken: true }),
+      },
+    );
+    return res.json();
+  };
+  let data = await send("signUp");
+  // sign in instead if the login already exists
+  if (data.error?.message === "EMAIL_EXISTS") data = await send("signInWithPassword");
+  if (data.error) throw new Error(`Could not create ${email}: ${data.error.message}`);
+  return { uid: data.localId, email, name: displayName, email_verified: false };
+}
+
+const { SEED_ADMIN_PASSWORD, SEED_USER_PASSWORD } = process.env;
+if (SEED_ADMIN_PASSWORD && SEED_USER_PASSWORD) {
+  const admin = await sync_user(await createLogin("grader-admin@example.com", SEED_ADMIN_PASSWORD, "Grader Admin"));
+  await set_user_role(admin._id, 0);
+  await sync_user(await createLogin("grader-user@example.com", SEED_USER_PASSWORD, "Grader User"));
+  console.log("Grader accounts ready");
+} else {
+  console.log("No grader passwords in .env, skipping those accounts");
+}
+
+
 // populate comments under user4 and user5
 const postsCollection = await posts();
 const [post1, post2] = await postsCollection.find({}).limit(2).toArray();
 if (!post1 || !post2) {
   throw new Error("No posts found in the database to add comments to");
+}
+
+// stop here if the test data was already added
+if (post1.watchlist.length > 0) {
+  console.log("Test data already added");
+  await closeConnection();
+  process.exit();
 }
 
 const comments = [
