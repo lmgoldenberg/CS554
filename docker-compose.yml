@@ -20,5 +20,15 @@ services:
     volumes:
       - opensearch-data:/usr/share/opensearch/data
 
+  redis:
+    image: redis:7-alpine
+    container_name: cs554-redis
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+
 volumes:
   opensearch-data:
+  redis-data:
