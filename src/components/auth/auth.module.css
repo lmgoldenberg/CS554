@@ -1,0 +1,89 @@
+.authCard {
+  max-width: 20rem;
+  margin: 1.5rem auto;
+  padding: 1.5rem;
+  border: 1px solid #d5dfe6;
+  border-radius: 10px;
+  background: white;
+  color: var(--text);
+}
+
+.authCard h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.5rem;
+}
+
+.authCard form {
+  margin-top: 1.25rem;
+}
+
+/* the word "or" with a line on each side */
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.25rem 0 0;
+  font-size: 0.85rem;
+  color: #5a6e79;
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #d5dfe6;
+}
+
+.switchPage {
+  margin: 1.25rem 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.switchPage a {
+  color: var(--accent-dark);
+}
+
+/* two columns when there is room, one when there is not */
+.accountColumns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 1.25rem;
+}
+
+.accountColumns > * {
+  flex: 1 1 20rem;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.details {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.details dt {
+  font-size: 0.85rem;
+  color: #5a6e79;
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.resend {
+  margin-top: 0.6rem;
+}
+
+.verified {
+  margin: 0;
+  color: #0f5132;
+}
+
+.verified::before {
+  content: "✓ ";
+}

@@ -1,11 +1,19 @@
 import axios from 'axios'
 import {posts} from './mongoCollections.js';
 import {ObjectId} from 'mongodb';
+import {get_user_by_id} from './users.js';
+import {
+  getCveOpenSearchStatus,
+  reindexCvePosts,
+  searchCvePosts
+} from '../opensearch/cveIndex.js';
+
 function sleep(ms) { //for the api, sleeps for the input in ms, https://stackoverflow.com/questions/951021/what-is-the-javascript-version-of-sleep
-    return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise(resolve => setTimeout(resolve, ms));
 }
 import {get_user_by_id} from './users.js'
 import { getCommentsByPostId } from './comments.js';
+
 export async function get_cve_bulk(startIndex=0, resultsperPage=2000){
   /*
    * WARNING: THIS FUNCTION HAS NO INPUT VALIDATION SINCE IT IS INTERNAL USE ONLY 
@@ -19,6 +27,7 @@ export async function get_cve_bulk(startIndex=0, resultsperPage=2000){
 
   return process.env.NVD_API_KEY ? await axios.get("https://services.nvd.nist.gov/rest/json/cves/2.0/?startIndex="+startIndex+"&resultsPerPage="+resultsperPage, {headers: {apiKey: process.env.NVD_API_KEY}}) :await axios.get("https://services.nvd.nist.gov/rest/json/cves/2.0/?startIndex="+startIndex+"&resultsPerPage="+resultsperPage) //https://stackoverflow.com/questions/45578844/how-to-set-header-and-options-in-axios
 }
+
 export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
   /*
    * WARNING: THIS FUNCTION WILL TAKE A WHILE TO RUN(~3h max), AND MAY POTENTIALLY INFINITE LOOP, IT IS FOR INTERNAL USE ONLY, DO NOT CALL THIS FUNCTION ON RUNTIME
@@ -82,6 +91,7 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
   const postsCollection = await posts();
   await postsCollection.createIndex({"cve.cve_id":1})
   let bulk_write_query_arr = []
+  const opensearchBatch = []
   for(let j = 0; j < cve_arr.length; j++){
     if(j%1000 === 0){
       console.log("PROCESSING CVE " + j)
@@ -160,6 +170,7 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
     let cve_obj = await postsCollection.findOne({"cve.cve_id": processed_cve_info.cve_id})
     if(cve_obj !== null){
       bulk_write_query_arr.push( {updateOne: {filter: {_id: cve_obj._id}, update: {$set: {cve: processed_cve_info}} }} )
+      opensearchBatch.push({...cve_obj, cve: processed_cve_info})
       cves_updated++
     }else{
       let new_post = {
@@ -170,6 +181,7 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
         watchlist: []
       }
       bulk_write_query_arr.push({insertOne: new_post})
+      opensearchBatch.push(new_post)
       cves_added++
     }
   }
@@ -177,6 +189,9 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
   try{
     console.log("WRITING")
     await postsCollection.bulkWrite(bulk_write_query_arr, {ordered: false})
+    for (let idx = 0; idx < opensearchBatch.length; idx += 500) {
+      await reindexCvePosts(opensearchBatch.slice(idx, idx + 500));
+    }
   }catch(e){
     console.log("Some operations failed")
     console.log(e)
@@ -217,6 +232,7 @@ export async function get_post_by_id(_id){
   }
   return post_obj;
 }
+
 export async function get_post_by_cve_id(cve_id){
   /*
    * Find a post by the cve_id of the cve of post, input this value as a string
@@ -272,7 +288,7 @@ export async function get_all_posts(){
   let posts_arr = await postsCollection.find().toArray()
   for(let i = 0; i < posts_arr.length; i++){
     posts_arr[i]._id = posts_arr[i]._id.toString()
-    for(let k = 0; i < posts_arr[i].watchlist.length; k++){
+    for(let k = 0; k < posts_arr[i].watchlist.length; k++){
       posts_arr[i].watchlist[k] = posts_arr[i].watchlist[k].toString()
     }
     try{ //i forgot to get comments in my previous pr, now its here, comments are only gotten for the by id request since no need for the rest
@@ -329,6 +345,7 @@ export async function watchlist_post(_id, user_id){
   await postsCollection.updateOne({ _id: new ObjectId(_id) }, update,);
   return await get_post_by_id(_id)
 }
+
 export async function get_post_page(pagenum, amt_per_page=50){
   /*
    * Gets posts in a page style format, default is 50 but another value can be passed.
@@ -362,7 +379,7 @@ export async function get_post_page(pagenum, amt_per_page=50){
   let posts_arr = await postsCollection.find({}, {skip: ((pagenum-1)*amt_per_page),limit: amt_per_page}).toArray()
   for(let i = 0; i < posts_arr.length; i++){
     posts_arr[i]._id = posts_arr[i]._id.toString()
-    for(let k = 0; i < posts_arr[i].watchlist.length; k++){
+    for(let k = 0; k < posts_arr[i].watchlist.length; k++){
       posts_arr[i].watchlist[k] = posts_arr[i].watchlist[k].toString()
     }
     try{ //i forgot to get comments in my previous pr, now its here, comments are only gotten for the by id request since no need for the rest
@@ -386,3 +403,172 @@ export async function get_post_page(pagenum, amt_per_page=50){
   }
   return retobj
 }
+
+function escapePostRegex(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function serializePostForSearch(post) {
+  return {
+    _id: post._id.toString(),
+    title: post.title || post.cve?.cve_id || '',
+    cve: post.cve || {},
+    commentsCount: Array.isArray(post.comments) ? post.comments.length : 0,
+    upvotesCount: Array.isArray(post.upvotes) ? post.upvotes.length : 0,
+    downvotesCount: Array.isArray(post.downvotes) ? post.downvotes.length : 0
+  };
+}
+
+export async function search_cve_posts({
+  search = '',
+  severity = '',
+  kevOnly = false,
+  minScore = null,
+  sort = '',
+  page = 1,
+  limit = 24,
+  fetchFn = fetch
+} = {}) {
+  const safePage = Math.max(1, Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 1);
+  const safeLimit = Math.min(100, Math.max(1, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 24));
+  const from = (safePage - 1) * safeLimit;
+
+  const osResult = await searchCvePosts({
+    search,
+    severity,
+    kevOnly: Boolean(kevOnly),
+    minScore,
+    sort,
+    from,
+    size: safeLimit,
+    fetchFn
+  });
+
+  if (osResult) {
+    return {
+      ...osResult,
+      page: safePage,
+      limit: safeLimit
+    };
+  }
+
+  const postsCollection = await posts();
+  const baseQuery = {};
+
+  if (typeof search === 'string' && search.trim()) {
+    const rx = new RegExp(escapePostRegex(search.trim()), 'i');
+    baseQuery.$or = [
+      { 'cve.cve_id': rx },
+      { title: rx },
+      { 'cve.description': rx },
+      { 'cve.affected_products.criteria': rx }
+    ];
+  }
+
+  const query = { ...baseQuery };
+  if (severity && severity !== 'ALL') {
+    query['cve.severity'] = String(severity).trim().toUpperCase();
+  }
+  if (kevOnly) {
+    query['cve.known_exploited'] = true;
+  }
+  const parsedMin = Number(minScore);
+  if (minScore !== null && minScore !== '' && Number.isFinite(parsedMin) && parsedMin > 0) {
+    query['cve.cvss_score'] = { $gte: parsedMin };
+  }
+
+  const mongoSort =
+    sort === 'newest'
+      ? { 'cve.published_date': -1, 'cve.cvss_score': -1 }
+      : { 'cve.known_exploited': -1, 'cve.cvss_score': -1, 'cve.published_date': -1 };
+
+  const [total, docs, severityAgg, kevCount] = await Promise.all([
+    postsCollection.countDocuments(query),
+    postsCollection
+      .find(query)
+      .sort(mongoSort)
+      .skip(from)
+      .limit(safeLimit)
+      .toArray(),
+    postsCollection
+      .aggregate([
+        { $match: baseQuery },
+        { $group: { _id: '$cve.severity', count: { $sum: 1 } } }
+      ])
+      .toArray(),
+    postsCollection.countDocuments({ ...baseQuery, 'cve.known_exploited': true })
+  ]);
+
+  const severityFacets = {};
+  for (const row of severityAgg) {
+    if (row._id) severityFacets[String(row._id)] = row.count;
+  }
+
+  return {
+    posts: docs.map(serializePostForSearch),
+    total,
+    page: safePage,
+    limit: safeLimit,
+    facets: {
+      severity: severityFacets,
+      kevCount
+    },
+    backend: 'mongodb'
+  };
+}
+
+export async function sync_cves_to_opensearch({ fetchFn = fetch, batchSize = 500 } = {}) {
+  const postsCollection = await posts();
+  const cursor = postsCollection.find({});
+  let batch = [];
+  let total = 0;
+  let indexed = 0;
+  let errors = 0;
+  let index = 'cve-posts';
+  let configured = true;
+  let reason;
+
+  let firstBatch = true;
+  for await (const doc of cursor) {
+    batch.push(doc);
+    total++;
+    if (batch.length >= batchSize) {
+      const res = await reindexCvePosts(batch, {
+        recreateOnSchemaMismatch: firstBatch,
+        fetchFn
+      });
+      firstBatch = false;
+      configured = res.configured;
+      if (res.index) index = res.index;
+      if (res.reason) reason = res.reason;
+      indexed += res.indexed || 0;
+      errors += res.errors || 0;
+      batch = [];
+      if (!configured) break;
+    }
+  }
+
+  if (batch.length > 0 && configured) {
+    const res = await reindexCvePosts(batch, {
+      recreateOnSchemaMismatch: firstBatch,
+      fetchFn
+    });
+    configured = res.configured;
+    if (res.index) index = res.index;
+    if (res.reason) reason = res.reason;
+    indexed += res.indexed || 0;
+    errors += res.errors || 0;
+  } else if (total === 0) {
+    const res = await reindexCvePosts([], {
+      recreateOnSchemaMismatch: true,
+      fetchFn
+    });
+    configured = res.configured;
+    if (res.index) index = res.index;
+    if (res.reason) reason = res.reason;
+  }
+
+  return { configured, total, indexed, errors, index, ...(reason ? { reason } : {}) };
+}
+
+export { getCveOpenSearchStatus };

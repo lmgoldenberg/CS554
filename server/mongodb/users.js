@@ -11,7 +11,7 @@ export async function sync_user({uid, email, name, email_verified}){
   const user = await usersCollection.findOneAndUpdate(
     {firebaseUid: uid},
     {
-      $set: {username: name ?? 'Anonymous', email, emailVerified: email_verified === true, lastLoggedIn: now},
+      $set: {username: name?.trim() || 'Anonymous', email, emailVerified: email_verified === true, lastLoggedIn: now},
       $setOnInsert: {role: 1, notificationEnabled: true, createdAt: now, lastUpdatedAt: now}
     },
     {upsert: true, returnDocument: 'after'}
@@ -47,6 +47,28 @@ export async function update_user_notifications(_id, notificationEnabled){
   const user = await usersCollection.findOneAndUpdate(
     {_id: new ObjectId(_id)},
     {$set: {notificationEnabled, lastUpdatedAt: new Date()}},
+    {returnDocument: 'after'}
+  )
+  if(user === null) return null
+  user._id = user._id.toString()
+  return user
+}
+
+//returns every user, newest first
+export async function get_all_users(){
+  const usersCollection = await users()
+  const allUsers = await usersCollection.find().sort({createdAt: -1}).toArray()
+  return allUsers.map((user) => ({...user, _id: user._id.toString()}))
+}
+
+//role is 0 for an admin or 1 for a regular user, returns null if the user does not exist
+export async function set_user_role(_id, role){
+  if(!ObjectId.isValid(_id)) throw {status: 400, error: 'Invalid user id'}
+  if(role !== 0 && role !== 1) throw {status: 400, error: 'role must be 0 (admin) or 1 (user)'}
+  const usersCollection = await users()
+  const user = await usersCollection.findOneAndUpdate(
+    {_id: new ObjectId(_id)},
+    {$set: {role, lastUpdatedAt: new Date()}},
     {returnDocument: 'after'}
   )
   if(user === null) return null

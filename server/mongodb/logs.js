@@ -1,5 +1,5 @@
-import {ObjectId} from 'mongodb';
-import {logs, posts} from './mongoCollections.js';
+import { ObjectId } from 'mongodb';
+import { logs, posts } from './mongoCollections.js';
 import {
   BUILTIN_CVE_CATALOG,
   VERSION_RULES,
@@ -7,12 +7,22 @@ import {
   normalizeSeverity,
   validateLogPayload
 } from '../logs/analyze.js';
-import {lookupNvdForProduct} from '../nvd/cveLookup.js';
+import { lookupNvdForProduct } from '../nvd/cveLookup.js';
 import {
+  LOG_INDEX_MAPPING,
   deleteIndexedLogAnalysis,
+  ensureLogIndex,
+  getLogAnalytics,
+  getOpenSearchStatus,
   indexLogAnalysis,
-  searchLogAnalyses
+  reindexLogAnalyses,
+  searchLogAnalysesWithMeta
 } from '../opensearch/logIndex.js';
+import { getOpenSearchConfig } from '../opensearch/client.js';
+import {
+  matchCvePostsForSoftware,
+  reindexCvePosts
+} from '../opensearch/cveIndex.js';
 
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -24,6 +34,13 @@ function serializeLogDoc(doc) {
     ...doc,
     _id: doc._id.toString()
   };
+}
+
+function assertValidOwnerId(userId) {
+  if (typeof userId !== 'string' || !userId.trim()) {
+    throw { status: 401, error: 'Authentication or a valid guest session is required' };
+  }
+  return userId.trim();
 }
 
 function postToCatalogItem(post, base = {}) {
@@ -65,17 +82,24 @@ export async function build_cve_catalog(softwareNames = []) {
 
   let dbPosts = [];
   try {
-    const postsCollection = await posts();
-    const orClauses = [{'cve.cve_id': {$in: ruleIds}}];
+    const osPosts = await matchCvePostsForSoftware(cleanNames, ruleIds);
+    if (Array.isArray(osPosts) && osPosts.length > 0) {
+      dbPosts = osPosts;
+    } else {
+      const postsCollection = await posts();
+      const orClauses = [{ 'cve.cve_id': { $in: ruleIds } }];
 
-    if (cleanNames.length) {
-      const namePattern = cleanNames.map((n) => escapeRegex(n.trim())).join('|');
-      const rx = new RegExp(namePattern, 'i');
-      orClauses.push({'cve.description': rx});
-      orClauses.push({'cve.affected_products.criteria': rx});
+      if (cleanNames.length) {
+        const namePattern = cleanNames.map((n) => escapeRegex(n.trim())).join('|');
+        const rx = new RegExp(namePattern, 'i');
+        orClauses.push({ 'cve.description': rx });
+        orClauses.push({ 'cve.affected_products.criteria': rx });
+        orClauses.push({ 'cve.affected_products.product': rx });
+        orClauses.push({ 'cve.affected_products.packageName': rx });
+      }
+
+      dbPosts = await postsCollection.find({ $or: orClauses }).limit(200).toArray();
     }
-
-    dbPosts = await postsCollection.find({$or: orClauses}).limit(200).toArray();
   } catch {
     //if posts isn't populated yet i still want log ingestion to work using the built-in catalog
     dbPosts = [];
@@ -96,11 +120,12 @@ export async function build_cve_catalog(softwareNames = []) {
   return [...merged.values()];
 }
 
-//saves newly matched NVD CVEs into our posts collection so future scans find them in MongoDB and teammates can link/comment on them
+//saves newly matched NVD CVEs into our posts collection 
 async function cacheNvdMatchesInPosts(matches) {
   if (!matches.length) return [];
   const postsCollection = await posts();
   const enriched = [];
+  const postsToIndex = [];
 
   for (const item of matches) {
     const cveDoc = {
@@ -112,24 +137,32 @@ async function cacheNvdMatchesInPosts(matches) {
       published_date: item.publishedDate || '',
       references: item.references || [],
       known_exploited: Boolean(item.kev),
-      ...(item.mitigation ? {mitigation: item.mitigation} : {})
+      ...(item.mitigation ? { mitigation: item.mitigation } : {})
     };
 
-    const existing = await postsCollection.findOne({'cve.cve_id': item.cveId});
+    const existing = await postsCollection.findOne({ 'cve.cve_id': item.cveId });
     let postId;
     if (existing) {
       postId = existing._id.toString();
       await postsCollection.updateOne(
-        {_id: existing._id},
+        { _id: existing._id },
         {
           $set: {
             'cve.affected_products': cveDoc.affected_products,
-            ...(cveDoc.mitigation ? {'cve.mitigation': cveDoc.mitigation} : {})
+            ...(cveDoc.mitigation ? { 'cve.mitigation': cveDoc.mitigation } : {})
           }
         }
       );
+      postsToIndex.push({
+        ...existing,
+        cve: {
+          ...existing.cve,
+          affected_products: cveDoc.affected_products,
+          ...(cveDoc.mitigation ? { mitigation: cveDoc.mitigation } : {})
+        }
+      });
     } else {
-      const insertInfo = await postsCollection.insertOne({
+      const newPost = {
         _id: new ObjectId(),
         title: item.cveId,
         cve: cveDoc,
@@ -137,8 +170,10 @@ async function cacheNvdMatchesInPosts(matches) {
         upvotes: [],
         downvotes: [],
         watchlist: []
-      });
+      };
+      const insertInfo = await postsCollection.insertOne(newPost);
       postId = insertInfo.insertedId.toString();
+      postsToIndex.push(newPost);
     }
 
     enriched.push({
@@ -146,6 +181,10 @@ async function cacheNvdMatchesInPosts(matches) {
       postId,
       fromNvdOrPosts: true
     });
+  }
+
+  if (postsToIndex.length) {
+    await reindexCvePosts(postsToIndex);
   }
 
   return enriched;
@@ -158,6 +197,7 @@ export async function ingest_log_analysis({
   userId = null,
   fetchNvd = undefined
 }) {
+  const ownerId = assertValidOwnerId(userId);
   const cleanName =
     typeof fileName === 'string' && fileName.trim()
       ? fileName.trim().slice(0, 255)
@@ -170,7 +210,7 @@ export async function ingest_log_analysis({
   let analysis = analyzeLogs(validated, catalog);
 
   //query live NIST NVD by unique product name (pulling newest CVEs + CPE ranges and caching them into posts)
-  const nvdLookup = {queried: 0, matched: 0, rateLimited: false};
+  const nvdLookup = { queried: 0, matched: 0, rateLimited: false };
   const shouldQueryNvd =
     process.env.NVD_LOOKUP_ENABLED !== 'false' &&
     (process.env.NODE_ENV !== 'test' || typeof fetchNvd === 'function');
@@ -189,7 +229,6 @@ export async function ingest_log_analysis({
       }
     }
 
-    //with NVD_API_KEY we get 50 reqs/30s so we can scan full inventories cleanly; without a key keep it small (4)
     const maxProductQueries = process.env.NVD_API_KEY?.trim() ? 25 : 4;
     const discoveredById = new Map();
 
@@ -223,7 +262,7 @@ export async function ingest_log_analysis({
   const logsCollection = await logs();
   const doc = {
     fileName: cleanName,
-    userId: userId ?? null,
+    userId: ownerId,
     assetsCount: analysis.assetsCount,
     assetSummaries: analysis.assetSummaries,
     findings: analysis.findings,
@@ -232,89 +271,334 @@ export async function ingest_log_analysis({
     riskScore: analysis.riskScore,
     nvdLookup,
     createdAt: new Date(),
-    opensearch: {indexed: false, skipped: true}
+    opensearch: { indexed: false, skipped: true }
   };
 
   const insertInfo = await logsCollection.insertOne(doc);
   if (!insertInfo.acknowledged || !insertInfo.insertedId) {
-    throw {status: 500, error: 'Failed to store log analysis'};
+    throw { status: 500, error: 'Failed to store log analysis' };
   }
 
-  const saved = serializeLogDoc({...doc, _id: insertInfo.insertedId});
+  const saved = serializeLogDoc({ ...doc, _id: insertInfo.insertedId });
   const opensearchResult = await indexLogAnalysis(saved);
   saved.opensearch = opensearchResult;
 
   await logsCollection.updateOne(
-    {_id: insertInfo.insertedId},
-    {$set: {opensearch: opensearchResult}}
+    { _id: insertInfo.insertedId },
+    { $set: { opensearch: opensearchResult } }
   );
 
   return saved;
 }
 
-//grabs the 50 most recent log analyses (can filter by user, search text, or severity). tries opensearch first if set up, otherwise falls back to mongodb
-export async function get_log_analyses({userId = null, search = '', severity = ''} = {}) {
-  const osHits = await searchLogAnalyses({userId, search, severity});
-  if (Array.isArray(osHits)) {
-    return osHits;
+//grabs saved log analyses along with pagination metadata and which backend fulfilled the search
+export async function get_log_analyses_with_source({
+  userId = null,
+  search = '',
+  severity = '',
+  kevOnly = false,
+  sort = '',
+  page = 1,
+  limit = 50
+} = {}) {
+  const safePage = Math.max(1, Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 1);
+  const safeLimit = Math.min(100, Math.max(1, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 50));
+  const from = (safePage - 1) * safeLimit;
+
+  if (typeof userId !== 'string' || !userId.trim()) {
+    return { analyses: [], total: 0, page: safePage, limit: safeLimit, searchBackend: 'mongodb' };
+  }
+  const ownerId = userId.trim();
+
+  const osResult = await searchLogAnalysesWithMeta({
+    userId: ownerId,
+    search,
+    severity,
+    kevOnly: Boolean(kevOnly),
+    sort,
+    from,
+    size: safeLimit
+  });
+  if (osResult) {
+    return {
+      analyses: osResult.analyses,
+      total: osResult.total,
+      page: safePage,
+      limit: safeLimit,
+      searchBackend: 'opensearch'
+    };
   }
 
   const logsCollection = await logs();
-  const query = {userId: userId ?? null};
+  const query = { userId: ownerId };
 
   if (severity && severity !== 'All severities') {
     query['findings.severity'] = normalizeSeverity(severity);
+  }
+  if (kevOnly) {
+    query['findings.kev'] = true;
   }
 
   if (typeof search === 'string' && search.trim()) {
     const rx = new RegExp(escapeRegex(search.trim()), 'i');
     query.$or = [
-      {fileName: rx},
-      {'assetSummaries.hostname': rx},
-      {'assetSummaries.os': rx},
-      {'findings.cveId': rx},
-      {'findings.software': rx},
-      {'findings.title': rx}
+      { fileName: rx },
+      { 'assetSummaries.hostname': rx },
+      { 'assetSummaries.os': rx },
+      { 'findings.cveId': rx },
+      { 'findings.software': rx },
+      { 'findings.os': rx },
+      { 'findings.title': rx },
+      { 'findings.description': rx },
+      { 'findings.mitigation': rx },
+      { 'unmatched.software': rx },
+      { 'unmatched.os': rx }
     ];
   }
 
-  const docs = await logsCollection.find(query).sort({createdAt: -1}).limit(50).toArray();
-  return docs.map(serializeLogDoc);
+  const mongoSort = sort === 'risk' ? { riskScore: -1, createdAt: -1 } : { createdAt: -1 };
+
+  const [total, docs] = await Promise.all([
+    logsCollection.countDocuments(query),
+    logsCollection.find(query).sort(mongoSort).skip(from).limit(safeLimit).toArray()
+  ]);
+
+  return {
+    analyses: docs.map(serializeLogDoc),
+    total,
+    page: safePage,
+    limit: safeLimit,
+    searchBackend: 'mongodb'
+  };
 }
 
-//finds a single log analysis by its mongodb _id; returns null if not found (i can change this to throw if we prefer, just lmk)
-export async function get_log_analysis_by_id(_id, userId = undefined) {
-  if (typeof _id !== 'string' || !ObjectId.isValid(_id)) {
-    throw {status: 400, error: 'Invalid log analysis ID'};
+//grabs the 50 most recent log analyses 
+export async function get_log_analyses({ userId = null, search = '', severity = '', kevOnly = false, sort = '' } = {}) {
+  const { analyses } = await get_log_analyses_with_source({ userId, search, severity, kevOnly, sort });
+  return analyses;
+}
+
+function topBucketsFromCounts(countsMap, limit = 5) {
+  return [...countsMap.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([key, count]) => ({ key, count }));
+}
+
+//computes cross-report SIEM analytics using OpenSearch aggregations with automatic MongoDB fallback
+export async function get_log_analytics({ userId = null, fetchFn = fetch } = {}) {
+  if (typeof userId !== 'string' || !userId.trim()) {
+    return {
+      totalReports: 0,
+      avgRiskScore: 0,
+      maxRiskScore: 0,
+      totalAssets: 0,
+      kevReports: 0,
+      severityTotals: { Critical: 0, High: 0, Medium: 0, Low: 0 },
+      totalFindings: 0,
+      topCves: [],
+      topSoftware: [],
+      topHosts: [],
+      source: 'mongodb'
+    };
+  }
+  const ownerId = userId.trim();
+
+  const osAnalytics = await getLogAnalytics({ userId: ownerId, fetchFn });
+  if (osAnalytics) {
+    return osAnalytics;
   }
 
   const logsCollection = await logs();
-  const doc = await logsCollection.findOne({_id: new ObjectId(_id)});
+  const docs = await logsCollection.find({ userId: ownerId }).toArray();
+
+  const severityTotals = { Critical: 0, High: 0, Medium: 0, Low: 0 };
+  const cveCounts = new Map();
+  const softwareCounts = new Map();
+  const hostCounts = new Map();
+
+  let riskSum = 0;
+  let riskCount = 0;
+  let maxRiskScore = 0;
+  let totalAssets = 0;
+  let kevReports = 0;
+
+  for (const doc of docs) {
+    if (Number.isFinite(doc.riskScore)) {
+      riskSum += doc.riskScore;
+      riskCount++;
+      if (doc.riskScore > maxRiskScore) maxRiskScore = doc.riskScore;
+    }
+    totalAssets += doc.assetsCount || 0;
+
+    for (const sev of ['Critical', 'High', 'Medium', 'Low']) {
+      severityTotals[sev] += doc.severityCounts?.[sev] || 0;
+    }
+
+    const findings = Array.isArray(doc.findings) ? doc.findings : [];
+    if (findings.some((f) => f.kev)) kevReports++;
+
+    const seenCves = new Set();
+    const seenSoftware = new Set();
+    for (const f of findings) {
+      if (f.cveId && !seenCves.has(f.cveId)) {
+        seenCves.add(f.cveId);
+        cveCounts.set(f.cveId, (cveCounts.get(f.cveId) || 0) + 1);
+      }
+      if (f.software && !seenSoftware.has(f.software)) {
+        seenSoftware.add(f.software);
+        softwareCounts.set(f.software, (softwareCounts.get(f.software) || 0) + 1);
+      }
+    }
+
+    const seenHosts = new Set();
+    for (const asset of doc.assetSummaries || []) {
+      if (asset.hostname && !seenHosts.has(asset.hostname)) {
+        seenHosts.add(asset.hostname);
+        hostCounts.set(asset.hostname, (hostCounts.get(asset.hostname) || 0) + 1);
+      }
+    }
+  }
+
+  return {
+    totalReports: docs.length,
+    avgRiskScore: riskCount ? Math.round((riskSum / riskCount) * 10) / 10 : 0,
+    maxRiskScore: Math.round(maxRiskScore * 10) / 10,
+    totalAssets,
+    kevReports,
+    severityTotals,
+    totalFindings:
+      severityTotals.Critical +
+      severityTotals.High +
+      severityTotals.Medium +
+      severityTotals.Low,
+    topCves: topBucketsFromCounts(cveCounts),
+    topSoftware: topBucketsFromCounts(softwareCounts),
+    topHosts: topBucketsFromCounts(hostCounts),
+    source: 'mongodb'
+  };
+}
+
+async function indexCursorInBatches(cursor, { logsCollection, batchSize = 500, fetchFn = fetch } = {}) {
+  let batch = [];
+  let total = 0;
+  let indexed = 0;
+  let errors = 0;
+  let index = 'siem-log-analyses';
+  let configured = true;
+  let reason;
+
+  for await (const doc of cursor) {
+    batch.push(doc);
+    total++;
+    if (batch.length >= batchSize) {
+      const serialized = batch.map(serializeLogDoc);
+      const res = await reindexLogAnalyses(serialized, { fetchFn });
+      configured = res.configured;
+      if (res.index) index = res.index;
+      if (res.reason) reason = res.reason;
+      indexed += res.indexed || 0;
+      errors += res.errors || 0;
+      if (res.configured && res.indexed > 0 && res.errors === 0) {
+        await logsCollection.updateMany(
+          { _id: { $in: batch.map((d) => d._id) } },
+          { $set: { opensearch: { indexed: true, skipped: false, index: res.index } } }
+        );
+      }
+      batch = [];
+      if (!configured) break;
+    }
+  }
+
+  if (batch.length > 0 && configured) {
+    const serialized = batch.map(serializeLogDoc);
+    const res = await reindexLogAnalyses(serialized, { fetchFn });
+    configured = res.configured;
+    if (res.index) index = res.index;
+    if (res.reason) reason = res.reason;
+    indexed += res.indexed || 0;
+    errors += res.errors || 0;
+    if (res.configured && res.indexed > 0 && res.errors === 0) {
+      await logsCollection.updateMany(
+        { _id: { $in: batch.map((d) => d._id) } },
+        { $set: { opensearch: { indexed: true, skipped: false, index: res.index } } }
+      );
+    }
+  } else if (total === 0) {
+    const res = await reindexLogAnalyses([], { fetchFn });
+    configured = res.configured;
+    if (res.index) index = res.index;
+    if (res.reason) reason = res.reason;
+  }
+
+  return { configured, total, indexed, errors, index, ...(reason ? { reason } : {}) };
+}
+
+//syncs existing MongoDB log analyses for the current user or guest session into OpenSearch via cursor batching
+export async function sync_logs_to_opensearch({ userId = null, fetchFn = fetch, batchSize = 500 } = {}) {
+  const ownerId = assertValidOwnerId(userId);
+  const config = getOpenSearchConfig();
+  const logsCollection = await logs();
+
+  if (!config) {
+    const total = await logsCollection.countDocuments({ userId: ownerId });
+    return {
+      configured: false,
+      total,
+      indexed: 0,
+      errors: 0,
+      reason: 'OPENSEARCH_URL is not configured'
+    };
+  }
+
+  // Upgrade older v1 index schemas cleanly across all owners so no user's logs are lost on upgrade
+  const indexRes = await ensureLogIndex({ recreateOnSchemaMismatch: true, fetchFn });
+  if (indexRes.created) {
+    const allCursor = logsCollection.find({ userId: { $ne: ownerId, $type: 'string' } });
+    await indexCursorInBatches(allCursor, { logsCollection, batchSize, fetchFn });
+  }
+
+  const ownerCursor = logsCollection.find({ userId: ownerId }).sort({ createdAt: -1 });
+  return indexCursorInBatches(ownerCursor, { logsCollection, batchSize, fetchFn });
+}
+
+export { getOpenSearchStatus };
+
+//finds a single log analysis by its mongodb _id; returns null if not found 
+export async function get_log_analysis_by_id(_id, userId) {
+  const ownerId = assertValidOwnerId(userId);
+  if (typeof _id !== 'string' || !ObjectId.isValid(_id)) {
+    throw { status: 400, error: 'Invalid log analysis ID' };
+  }
+
+  const logsCollection = await logs();
+  const doc = await logsCollection.findOne({ _id: new ObjectId(_id) });
   if (!doc) return null;
 
-  if (userId !== undefined && doc.userId !== userId) {
-    throw {status: 403, error: 'You do not have access to this analysis'};
+  if (typeof doc.userId !== 'string' || doc.userId !== ownerId) {
+    throw { status: 403, error: 'You do not have access to this analysis' };
   }
 
   return serializeLogDoc(doc);
 }
 
-//deletes a log analysis from mongodb (and opensearch if enabled), returns null if it wasn't there
-export async function delete_log_analysis(_id, userId = undefined) {
+//deletes a log analysis 
+export async function delete_log_analysis(_id, userId) {
+  const ownerId = assertValidOwnerId(userId);
   if (typeof _id !== 'string' || !ObjectId.isValid(_id)) {
-    throw {status: 400, error: 'Invalid log analysis ID'};
+    throw { status: 400, error: 'Invalid log analysis ID' };
   }
 
   const logsCollection = await logs();
-  const existing = await logsCollection.findOne({_id: new ObjectId(_id)});
+  const existing = await logsCollection.findOne({ _id: new ObjectId(_id) });
   if (!existing) return null;
 
-  if (userId !== undefined && existing.userId !== userId) {
-    throw {status: 403, error: 'You do not have access to this analysis'};
+  if (typeof existing.userId !== 'string' || existing.userId !== ownerId) {
+    throw { status: 403, error: 'You do not have access to this analysis' };
   }
 
-  await logsCollection.deleteOne({_id: new ObjectId(_id)});
-  await deleteIndexedLogAnalysis(_id);
+  await logsCollection.deleteOne({ _id: new ObjectId(_id) });
+  await deleteIndexedLogAnalysis(_id, { userId: ownerId });
 
-  return {deleted: true, _id};
+  return { deleted: true, _id };
 }
