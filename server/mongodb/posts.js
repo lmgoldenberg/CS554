@@ -117,7 +117,7 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
      * 
      * 'ssvcV203' will not be counted due to not having a severity or cvss_score
      */
-    let cvss_types = Object.keys(cve_arr[j].cve.metrics)
+    let cvss_types = ['cvssMetricV2', 'cvssMetricV30', 'cvssMetricV31', 'cvssMetricV40'].filter((type) => cve_arr[j].cve.metrics[type])
     for(let k = 0; k < cvss_types.length; k++){
       try{
         if(cvss_types[k] === "cvssMetricV2"){

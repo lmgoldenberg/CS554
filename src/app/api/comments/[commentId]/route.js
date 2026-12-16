@@ -147,7 +147,7 @@ export async function PATCH(request, { params }) {
       );
     }
 
-    const updatedComment = await patchComment(xss(commentId), xss(body));
+    const updatedComment = await patchComment(xss(commentId), body);
     await posts_comments_cache.flushDb();
     return Response.json(updatedComment, { status: 200 });
   } catch (error) {

@@ -41,7 +41,7 @@ export async function POST(request) {
       );
     }
 
-    const comment = await createComment(xss(body), xss(user._id.toString()), xss(postId));
+    const comment = await createComment(body, xss(user._id.toString()), xss(postId));
     await posts_comments_cache.flushDb();
     try {
       // after comment is created, send email notif to users in watchlist
@@ -50,7 +50,7 @@ export async function POST(request) {
       if (watchlist.length > 0) {
         const title = post.title.trim() || "Untitled Post";
         const subject = `New Activity on Post: ${xss(title)}`;
-        const text = `A new comment has been added to the post "${xss(title)}".\n\nComment: ${xss(body)}`;
+        const text = `A new comment has been added to the post "${xss(title)}".\n\nComment: ${body}`;
         const recipients = [];
 
         for (let i = 0; i < watchlist.length; i++) {

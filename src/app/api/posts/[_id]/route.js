@@ -45,7 +45,7 @@ export async function GET(request, { params }){
     }
 
     const post = await get_post_by_id(xss(_id))
-    await posts_comments_cache.set(redisKey, JSON.stringify(post))
+    if(post && post.comments !== null) await posts_comments_cache.set(redisKey, JSON.stringify(post), {EX: 3600})
     if(!post){
       return Response.json({ error: "Post not found" }, {status: 404})
     }
