@@ -1,4 +1,7 @@
 import {MAX_LOG_FILE_BYTES, SAMPLE_LOG_PAYLOAD} from '@server/logs/analyze.js';
+import {resolveOptionalUser} from './_auth.js';
+import { logs_cache } from '@server/redis/redis.js';
+import xss from "xss"
 import {
   get_log_analyses_with_source,
   ingest_log_analysis
@@ -71,18 +74,37 @@ export async function GET(request) {
     const sort = searchParams.get('sort') || '';
     const page = Number(searchParams.get('page') || 1);
     const limit = Number(searchParams.get('limit') || 20);
+    let redisKey = "logs:"+xss(actor.ownerId)+":"+xss(search)+":"+xss(severity)+":"+xss(kevOnly)+":"+xss(sort)+":"+page.toString()+":"+limit.toString()
+    let redisItem;
+
+    try{
+      let x = await logs_cache.get(redisKey)
+      if(x !== "null"){
+        redisItem = JSON.parse(x)
+      }else{
+        redisItem = x
+      }
+    }catch{
+      redisItem = null
+    }
+    if(redisItem){
+      console.log("logs_cache hit " + redisKey)
+      return applyActorCookie(Response.json(redisItem), actor)
+    }else{
+      console.log("logs_cache miss " + redisKey)
+    }
 
     const {analyses, total, page: currentPage, limit: currentLimit, searchBackend} =
-      await get_log_analyses_with_source({
-        userId: actor.ownerId,
-        search,
-        severity,
-        kevOnly,
-        sort,
-        page,
-        limit
-      });
-
+    await get_log_analyses_with_source({ //rexss me! - lewis
+      userId: actor.ownerId,
+      search,
+      severity,
+      kevOnly,
+      sort,
+      page,
+      limit
+    });
+    await logs_cache.set(redisKey, JSON.stringify({analyses, total, page:currentPage, limit:currentLimit, searchBackend, samplePayload:SAMPLE_LOG_PAYLOAD}))
     return applyActorCookie(
       Response.json({
         analyses,
@@ -112,7 +134,7 @@ export async function POST(request) {
       payload,
       userId: actor.ownerId
     });
-
+    await logs_cache.flushDb()
     return applyActorCookie(Response.json({analysis}, {status: 201}), actor);
   } catch (e) {
     return Response.json(

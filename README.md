@@ -43,6 +43,23 @@ New accounts are regular users. To make the first admin, sign in to the app once
 ```sh
 npm run set-role -- someone@example.com admin
 ```
+### Run Seed File
+Warning: This file will take a while to run. It is dependent on how many CVEs you add to the DB (default is all, and ~3h maximum with an API Key).
+
+By default, it will add/update all cves to the DB (build_posts()), if you pass a number (build_posts(2000) will add/update 2000 cves), it will add/update approximately that many CVEs to the DB. Approximately instead of precisely since CVEs are gotten in batches of 2000, so build_posts(2001) may get 4000 cves. 
+
+```sh
+npm seed
+```
+
+### Redis
+Redis is required to run this app, and must be installed seperately. Please start it by running the following command* in a new terminal. It has the envionment variable REDIS_URL, when left empty it defaults to local Redis (port 6379).
+
+*command is for Windows 11, instructions may vary for other OS, Windows 11 requires docker to run Redis, which must be installed seperately.
+
+```sh
+docker exec -it redis redis-cli
+```
 This changes the database set in `.env`. After that, admins can change roles on the Admin page (`/admin`). Use `user` instead of `admin` to undo it.
 
 ## OpenSearch Setup (Optional)
