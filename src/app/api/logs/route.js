@@ -1,5 +1,4 @@
 import {MAX_LOG_FILE_BYTES, SAMPLE_LOG_PAYLOAD} from '@server/logs/analyze.js';
-import {resolveOptionalUser} from './_auth.js';
 import { logs_cache } from '@server/redis/redis.js';
 import xss from "xss"
 import {

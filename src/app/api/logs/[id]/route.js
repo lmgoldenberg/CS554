@@ -1,5 +1,4 @@
 import {delete_log_analysis, get_log_analysis_by_id} from '@server/mongodb/logs.js';
-import {resolveOptionalUser} from '../_auth.js';
 import { logs_cache } from '@server/redis/redis.js';
 import xss from "xss"
 import {applyActorCookie, assertSameOriginRequest, resolveLogActor} from '../_auth.js';
@@ -18,7 +17,7 @@ export async function GET(request, context) {
     }
     const {id} = await context.params;
 
-    let redisKey = "logsid:"+xss(id)
+    let redisKey = "logsid:"+xss(actor.ownerId)+":"+xss(id)
     let redisItem
     try{
       let x = await logs_cache.get(redisKey)
@@ -32,8 +31,7 @@ export async function GET(request, context) {
     }
     if(redisItem){
       console.log("logs_cache hit " + redisKey)
-      if(!analysis) return applyActorCookie(Response.json({ error: "Log analysis not found" }, {status: 404}), actor);
-      if(analysis = "null") return applyActorCookie(Response.json({ error: "Log analysis not found" }, {status: 404}), actor);
+      if(redisItem === "null") return applyActorCookie(Response.json({ error: "Log analysis not found" }, {status: 404}), actor);
       return applyActorCookie(Response.json({analysis: redisItem}), actor)
     }else{
       console.log("logs_cache miss " + redisKey)
