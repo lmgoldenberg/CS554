@@ -43,24 +43,33 @@ New accounts are regular users. To make the first admin, sign in to the app once
 ```sh
 npm run set-role -- someone@example.com admin
 ```
-### Run Seed File
-Warning: This file will take a while to run. It is dependent on how many CVEs you add to the DB (default is all, and ~3h maximum with an API Key).
+This changes the database set in `.env`. After that, admins can change roles on the Admin page (`/admin`). Use `user` instead of `admin` to undo it.
 
-By default, it will add/update all cves to the DB (build_posts()), if you pass a number (build_posts(2000) will add/update 2000 cves), it will add/update approximately that many CVEs to the DB. Approximately instead of precisely since CVEs are gotten in batches of 2000, so build_posts(2001) may get 4000 cves. 
+### Run Seed File
 
 ```sh
-npm seed
+npm run seed
 ```
+This adds about 6,000 CVEs from late 2021 (including Log4Shell), sample comments and a sample log. It usually takes under a minute, and it is safe to run again.
+
+It also makes two accounts you can sign in with, if their passwords are set in `.env`:
+
+| Email | Role | Password |
+|---|---|---|
+| `grader-admin@example.com` | Admin | `SEED_ADMIN_PASSWORD` |
+| `grader-user@example.com` | User | `SEED_USER_PASSWORD` |
+
 
 ### Redis
-Redis is required to run this app, and must be installed seperately. Please start it by running the following command* in a new terminal. It has the envionment variable REDIS_URL, when left empty it defaults to local Redis (port 6379).
-
-*command is for Windows 11, instructions may vary for other OS, Windows 11 requires docker to run Redis, which must be installed seperately.
+Redis is required to run this app, and must be installed seperately. Please start it by running either of the following command* in a new terminal. It has the envionment variable REDIS_URL, when left empty it defaults to local Redis (port 6379).
 
 ```sh
-docker exec -it redis redis-cli
+docker compose up -d redis
 ```
-This changes the database set in `.env`. After that, admins can change roles on the Admin page (`/admin`). Use `user` instead of `admin` to undo it.
+or, if Redis is installed on your machine:
+```sh
+redis-server
+```
 
 ## OpenSearch Setup (Optional)
 
@@ -101,7 +110,4 @@ If `OPENSEARCH_URL` is not set, the app automatically uses MongoDB. To enable Op
   ```sh
   npm test
   ```
-- Seed the CVE database (fetches ~445k CVEs from NVD, which can take up to ~3 hours; pass a cap to `build_posts(cap)` in `server/seed.js` for a smaller dataset):
-  ```sh
-  npm run seed
-  ```
+- Seed the database: see [Run Seed File](#run-seed-file).
