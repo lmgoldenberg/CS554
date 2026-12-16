@@ -3,6 +3,7 @@ import {
   search_cve_posts,
   sync_cves_to_opensearch
 } from '@server/mongodb/posts.js';
+import {requireAdmin} from '@server/firebase/authHelpers.js';
 
 export async function GET(request) {
   try {
@@ -29,8 +30,9 @@ export async function GET(request) {
   }
 }
 
-export async function POST() {
+export async function POST(request) {
   try {
+    await requireAdmin(request.headers.get('authorization'));
     const result = await sync_cves_to_opensearch();
     const status = await getCveOpenSearchStatus();
 

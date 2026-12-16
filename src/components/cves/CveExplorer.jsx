@@ -1,7 +1,8 @@
 'use client';
 
-import {useEffect, useRef, useState} from 'react';
+import {useContext, useEffect, useRef, useState} from 'react';
 import Link from 'next/link';
+import {AuthContext} from '@/context/AuthContext';
 import {searchCves, syncCvesToOpenSearch} from '@/lib/cvesApi';
 import styles from '@/components/logs/LogIngestion.module.css';
 import postStyles from '@/components/posts/posts.module.css';
@@ -69,6 +70,7 @@ export default function CveExplorer() {
   const [openSearchStatus, setOpenSearchStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const {isAdmin} = useContext(AuthContext);
   const [syncing, setSyncing] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [error, setError] = useState('');
@@ -237,7 +239,7 @@ export default function CveExplorer() {
               status={openSearchStatus}
               backend={backend}
               syncing={syncing}
-              onSync={handleSync}
+              onSync={isAdmin ? handleSync : undefined}
               countLabel='CVEs'
             />
           </div>

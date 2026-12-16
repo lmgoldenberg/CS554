@@ -1,3 +1,5 @@
+import {getAuthHeaders} from './logsApi';
+
 export async function searchCves({
   search = '',
   severity = 'ALL',
@@ -27,7 +29,7 @@ export async function searchCves({
 }
 
 export async function syncCvesToOpenSearch() {
-  const res = await fetch('/api/cves', { method: 'POST' });
+  const res = await fetch('/api/cves', { method: 'POST', headers: await getAuthHeaders() });
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error || 'Failed to sync CVEs to OpenSearch.');
