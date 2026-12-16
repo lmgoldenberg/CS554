@@ -9,7 +9,7 @@
 import { ObjectId } from "mongodb";
 import { get_post_by_id } from "./posts.js";
 import { get_user_by_id } from "./users.js";
-import { comments } from "./mongoCollections.js";
+import { comments, users } from "./mongoCollections.js";
 
 // creates a comment for a post
 export async function createComment(body, authorId, postId) {
@@ -174,7 +174,7 @@ export async function voteComment(commentId, userId, vote) {
   return updateInfo;
 }
 
-// gets all comments by post id
+// gets all comments by post id, newest first, with the author's name and the date
 // returns an empty arr if no comments found
 export async function getCommentsByPostId(postId) {
   if (typeof postId !== "string") throw new Error("postId must be a string");
@@ -189,11 +189,24 @@ export async function getCommentsByPostId(postId) {
   const commentsCollection = await comments();
   const allComments = await commentsCollection
     .find({ postId: new ObjectId(postId) })
+    .sort({ _id: -1 })
+    .toArray();
+
+  // anyone can read comments, so only the username is loaded
+  const usersCollection = await users();
+  const authors = await usersCollection
+    .find({ _id: { $in: allComments.map((comment) => comment.authorId) } })
+    .project({ username: 1 })
     .toArray();
 
   return allComments.map((comment) => {
-    comment._id = comment._id.toString();
-    return comment;
+    const author = authors.find((user) => user._id.equals(comment.authorId));
+    return {
+      ...comment,
+      _id: comment._id.toString(),
+      authorName: author?.username ?? "Unknown user",
+      createdAt: comment._id.getTimestamp(),
+    };
   });
 }
 
