@@ -31,7 +31,6 @@ export async function GET(request) {
     if(redisItem){
       console.log("posts_comments_cache hit " + redisKey)
       const openSearchStatus = await getCveOpenSearchStatus()
-      console.log(openSearchStatus)
       return Response.json({...redisItem, openSearchStatus})
     }else{
       console.log("posts_comments_cache miss " + redisKey)

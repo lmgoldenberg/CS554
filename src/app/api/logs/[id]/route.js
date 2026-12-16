@@ -70,7 +70,7 @@ export async function DELETE(request, context) {
       );
     }
     const {id} = await context.params;
-    const result = await delete_log_analysis(xss(id), xss(actor.ownerId));//rexss me! - lewis
+    const result = await delete_log_analysis(xss(id), xss(actor.ownerId));
     await logs_cache.flushDb() //choosing to flush even if nothing was deleted just as a safety precaution
     if (!result) {
       return applyActorCookie(
