@@ -21,7 +21,7 @@ export async function GET(request){
     // }
     const user = await requireUser(request.headers.get('authorization'))
     //await users_cache.set(redisKey,JSON.stringify(user))
-    return Response.json(user)
+    return Response.json(JSON.parse(xss(JSON.stringify(user))))////WARNING: THIS CONVERTS DATES STORED FROM ISO DATE TYPE TO STRING, HOWEVER WE SHOULD PROTECT AGAINST XSS HERE
   }catch(e){
     return Response.json({error: e.error ?? 'Error fetching user account'}, {status: e.status ?? 500})
   }
@@ -32,7 +32,7 @@ export async function PATCH(request){//body notification needs xss maybe, should
     const user = await requireUser(request.headers.get('authorization'))
     //a missing or invalid JSON body becomes null, so the check below returns a 400
     const body = await request.json().catch(() => null)
-    let retval = await update_user_notifications(user._id, body?.notificationEnabled) //changing this from being a one-liner just so cache can be cleared
+    let retval = await update_user_notifications(xss(user._id), body?.notificationEnabled) //not xssing this for now since it is a bool, so it cannot be a string
     //await users_cache.flushDb() commented out as per justins request
     return Response.json(retval)
   }catch(e){

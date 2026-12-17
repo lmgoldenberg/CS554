@@ -1,5 +1,6 @@
 import {getOpenSearchStatus, sync_logs_to_opensearch} from '@server/mongodb/logs.js';
 import {applyActorCookie, assertSameOriginRequest, resolveLogActor} from '../_auth.js';
+import xss from 'xss';
 
 export async function GET(request) {
   try {
@@ -29,9 +30,8 @@ export async function POST(request) {
         actor
       );
     }
-    const result = await sync_logs_to_opensearch({userId: actor.ownerId});
-    const status = await getOpenSearchStatus({userId: actor.ownerId});
-
+    const result = await sync_logs_to_opensearch({userId: xss(actor.ownerId)});
+    const status = await getOpenSearchStatus({userId: xss(actor.ownerId)});
     if (!result.configured) {
       return applyActorCookie(
         Response.json(
@@ -51,8 +51,7 @@ export async function POST(request) {
         actor
       );
     }
-
-    return applyActorCookie(Response.json({result, status}), actor);
+    return applyActorCookie(Response.json({result, status}), actor);//realized i might need to xss actor object on each applyactorcookie return, but its a bit fragile bc id have to stringify, xss, then parse
   } catch (e) {
     return applyActorCookie(
       Response.json(

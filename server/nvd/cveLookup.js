@@ -326,6 +326,7 @@ function descriptionMentionsVersion(description, softwareName, softwareVersion) 
 }
 
 async function fetchNvdQuery(queryParams, fetchFn) {
+  console.log("Lookup 1 start")
   const headers = {};
   if (process.env.NVD_API_KEY?.trim()) {
     headers.apiKey = process.env.NVD_API_KEY.trim();
@@ -344,6 +345,7 @@ async function fetchNvdQuery(queryParams, fetchFn) {
   }
 
   const data = await response.json();
+  console.log("Lookup 1 End")
   return {
     rateLimited: false,
     totalResults: Number(data?.totalResults) || 0,
@@ -353,6 +355,7 @@ async function fetchNvdQuery(queryParams, fetchFn) {
 
 //queries NIST NVD by product name (jumping to the newest CVEs when there are >50 results) 
 export async function lookupNvdForProduct(softwareName, { fetchFn = fetch } = {}) {
+  console.log("Lookup 2 start")
   const cleanName = String(softwareName || '').trim();
   if (!cleanName) return { cves: [], rateLimited: false };
 
@@ -389,7 +392,7 @@ export async function lookupNvdForProduct(softwareName, { fetchFn = fetch } = {}
         byId.set(normalized.cveId, normalized);
       }
     }
-
+    console.log("Lookup 2 end")
     return { cves: [...byId.values()], rateLimited: false };
   } catch {
     return { cves: [], rateLimited: false };
@@ -403,6 +406,7 @@ export async function lookupNvdForSoftware(
   compareFn,
   { fetchFn = fetch } = {}
 ) {
+  console.log("Lookup 3 start")
   const productResult = await lookupNvdForProduct(softwareName, { fetchFn });
   const candidates = [...productResult.cves];
 
@@ -435,7 +439,7 @@ export async function lookupNvdForSoftware(
       descriptionMentionsVersion(cve.description, softwareName, softwareVersion);
     return cpeHit || descHit;
   });
-
+  console.log("Lookup 3 end")
   return {
     cves: candidates,
     matches,
