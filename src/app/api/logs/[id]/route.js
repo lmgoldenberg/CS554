@@ -38,7 +38,11 @@ export async function GET(request, context) {
     }
 
     const analysis = await get_log_analysis_by_id(xss(id), xss(actor.ownerId));
-    await logs_cache.set(redisKey, JSON.stringify(analysis))
+    try {
+      await logs_cache.set(redisKey, JSON.stringify(analysis))
+    } catch {
+      //ignore cache write errors
+    }
     if (!analysis) {
       return applyActorCookie(
         Response.json({error: 'Log analysis not found'}, {status: 404}),
@@ -71,7 +75,11 @@ export async function DELETE(request, context) {
     }
     const {id} = await context.params;
     const result = await delete_log_analysis(xss(id), xss(actor.ownerId));
-    await logs_cache.flushDb() //choosing to flush even if nothing was deleted just as a safety precaution
+    try {
+      await logs_cache.flushDb() //choosing to flush even if nothing was deleted just as a safety precaution
+    } catch {
+      //ignore cache flush errors
+    }
     if (!result) {
       return applyActorCookie(
         Response.json({error: 'Log analysis not found'}, {status: 404}),

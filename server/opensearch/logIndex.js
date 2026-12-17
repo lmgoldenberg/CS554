@@ -781,7 +781,7 @@ export async function deleteIndexedLogAnalysis(id, {userId = null, fetchFn = fet
   try {
     if (typeof userId === 'string' && userId.trim()) {
       await fetchFn(
-        `${config.url}/${encodeURIComponent(config.index)}/_delete_by_query?refresh=wait_for`,
+        `${config.url}/${encodeURIComponent(config.index)}/_delete_by_query?refresh=true`,
         {
           method: 'POST',
           headers: config.headers,
@@ -816,5 +816,57 @@ export async function deleteIndexedLogAnalysis(id, {userId = null, fetchFn = fet
     );
   } catch {
     //not a big deal if opensearch is offline since mongodb is our source of truth anyway
+  }
+}
+
+export async function pruneOrphanedLogAnalyses(userId, validIds = [], {fetchFn = fetch} = {}) {
+  const config = getOpenSearchConfig();
+  if (!config || typeof userId !== 'string' || !userId.trim()) return;
+
+  try {
+    const validSet = new Set(Array.isArray(validIds) ? validIds.map(String).filter(Boolean) : []);
+    const searchRes = await fetchFn(
+      `${config.url}/${encodeURIComponent(config.index)}/_search`,
+      {
+        method: 'POST',
+        headers: config.headers,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        body: JSON.stringify({
+          size: 1000,
+          _source: ['id'],
+          query: {
+            bool: {
+              filter: [buildUserScopeFilter(userId)]
+            }
+          }
+        })
+      }
+    );
+    if (!searchRes.ok) return;
+
+    const searchData = await searchRes.json();
+    const orphanIds = (searchData?.hits?.hits || [])
+      .map((hit) => String(hit?._source?.id || hit?._id || ''))
+      .filter((id) => id && !validSet.has(id));
+
+    if (!orphanIds.length) return;
+
+    await fetchFn(
+      `${config.url}/${encodeURIComponent(config.index)}/_delete_by_query?refresh=true`,
+      {
+        method: 'POST',
+        headers: config.headers,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        body: JSON.stringify({
+          query: {
+            bool: {
+              filter: [buildUserScopeFilter(userId), {ids: {values: orphanIds}}]
+            }
+          }
+        })
+      }
+    );
+  } catch {
+    //best-effort cleanup
   }
 }

@@ -15,6 +15,7 @@ import {
   getLogAnalytics,
   getOpenSearchStatus,
   indexLogAnalysis,
+  pruneOrphanedLogAnalyses,
   reindexLogAnalyses,
   searchLogAnalysesWithMeta
 } from '../opensearch/logIndex.js';
@@ -121,11 +122,32 @@ export async function build_cve_catalog(softwareNames = []) {
 }
 
 //saves newly matched NVD CVEs into our posts collection 
+let postsCveIdIndexReady = false;
+
 async function cacheNvdMatchesInPosts(matches) {
   if (!matches.length) return [];
   const postsCollection = await posts();
+
+  if (!postsCveIdIndexReady) {
+    try {
+      await postsCollection.createIndex({ 'cve.cve_id': 1 });
+    } catch {
+      //ignore index creation errors on restricted/mock collections
+    }
+    postsCveIdIndexReady = true;
+  }
+
+  const cveIds = [...new Set(matches.map((item) => item.cveId).filter(Boolean))];
+  const existingDocs = cveIds.length
+    ? await postsCollection.find({ 'cve.cve_id': { $in: cveIds } }).toArray()
+    : [];
+  const existingByCveId = new Map(
+    existingDocs.map((doc) => [doc.cve?.cve_id, doc]).filter(([id]) => Boolean(id))
+  );
+
   const enriched = [];
   const postsToIndex = [];
+  const bulkOps = [];
 
   for (const item of matches) {
     const cveDoc = {
@@ -140,27 +162,31 @@ async function cacheNvdMatchesInPosts(matches) {
       ...(item.mitigation ? { mitigation: item.mitigation } : {})
     };
 
-    const existing = await postsCollection.findOne({ 'cve.cve_id': item.cveId });
+    const existing = existingByCveId.get(item.cveId);
     let postId;
     if (existing) {
       postId = existing._id.toString();
-      await postsCollection.updateOne(
-        { _id: existing._id },
-        {
-          $set: {
-            'cve.affected_products': cveDoc.affected_products,
-            ...(cveDoc.mitigation ? { 'cve.mitigation': cveDoc.mitigation } : {})
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: existing._id },
+          update: {
+            $set: {
+              'cve.affected_products': cveDoc.affected_products,
+              ...(cveDoc.mitigation ? { 'cve.mitigation': cveDoc.mitigation } : {})
+            }
           }
         }
-      );
-      postsToIndex.push({
+      });
+      const updatedPost = {
         ...existing,
         cve: {
           ...existing.cve,
           affected_products: cveDoc.affected_products,
           ...(cveDoc.mitigation ? { mitigation: cveDoc.mitigation } : {})
         }
-      });
+      };
+      existingByCveId.set(item.cveId, updatedPost);
+      postsToIndex.push(updatedPost);
     } else {
       const newPost = {
         _id: new ObjectId(),
@@ -171,8 +197,9 @@ async function cacheNvdMatchesInPosts(matches) {
         downvotes: [],
         watchlist: []
       };
-      const insertInfo = await postsCollection.insertOne(newPost);
-      postId = insertInfo.insertedId.toString();
+      bulkOps.push({ insertOne: { document: newPost } });
+      postId = newPost._id.toString();
+      existingByCveId.set(item.cveId, newPost);
       postsToIndex.push(newPost);
     }
 
@@ -181,6 +208,10 @@ async function cacheNvdMatchesInPosts(matches) {
       postId,
       fromNvdOrPosts: true
     });
+  }
+
+  if (bulkOps.length) {
+    await postsCollection.bulkWrite(bulkOps, { ordered: false });
   }
 
   if (postsToIndex.length) {
@@ -221,7 +252,7 @@ export async function ingest_log_analysis({
     const productNames = [];
     const seenProducts = new Set();
     for (const entry of analysis.unmatched) {
-      if (entry.status === 'Patched / no match in supported rules' && !process.env.NVD_API_KEY?.trim()) {
+      if (entry.status === 'Patched / no match in supported rules') {
         continue;
       }
       const key = entry.software.toLowerCase().trim();
@@ -232,7 +263,7 @@ export async function ingest_log_analysis({
     }
   console.log("CHECKPOINT 3")
 
-    const maxProductQueries = process.env.NVD_API_KEY?.trim() ? 25 : 4;
+    const maxProductQueries = process.env.NVD_API_KEY?.trim() ? 6 : 4;
     const discoveredById = new Map();
 
     for (const productName of productNames.slice(0, maxProductQueries)) {
@@ -566,7 +597,13 @@ export async function sync_logs_to_opensearch({ userId = null, fetchFn = fetch, 
   }
 
   const ownerCursor = logsCollection.find({ userId: ownerId }).sort({ createdAt: -1 });
-  return indexCursorInBatches(ownerCursor, { logsCollection, batchSize, fetchFn });
+  const syncRes = await indexCursorInBatches(ownerCursor, { logsCollection, batchSize, fetchFn });
+  const validIds = await logsCollection
+    .find({ userId: ownerId }, { projection: { _id: 1 } })
+    .map((doc) => doc._id.toString())
+    .toArray();
+  await pruneOrphanedLogAnalyses(ownerId, validIds, { fetchFn });
+  return syncRes;
 }
 
 export { getOpenSearchStatus };
@@ -598,7 +635,10 @@ export async function delete_log_analysis(_id, userId) {
 
   const logsCollection = await logs();
   const existing = await logsCollection.findOne({ _id: new ObjectId(_id) });
-  if (!existing) return null;
+  if (!existing) {
+    await deleteIndexedLogAnalysis(_id, { userId: ownerId });
+    return null;
+  }
 
   if (typeof existing.userId !== 'string' || existing.userId !== ownerId) {
     throw { status: 403, error: 'You do not have access to this analysis' };
