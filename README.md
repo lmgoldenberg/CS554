@@ -34,13 +34,13 @@ This app lets you:
   SEED_USER_PASSWORD=make your own password and set it here, leave blank to skip creating a seed account.
   SEED_ADMIN_PASSWORD=make your own password and set it here, leave blank to skip creating a seed user.
   NVD_API_KEY=Your NIST NVD api key if you have one, leave blank if you do not have one, but will greatly accelerate NVD api queries. 
-  # Fill in for email notification system. The live site uses a Gmail account.
-  SMTP_FROM=
-  SMTP_USER=
-  SMTP_PASS=
-  SMTP_HOST=
-  SMTP_PORT=
-  SMTP_SECURE=
+  REDIS_URL=change this value to change the url Redis connects to, leaving it blank will default to local Redis (`redis://localhost:6379`)
+  SMTP_FROM="CVE Tracker <cve.tracker.notification@gmail.com>"
+  SMTP_USER=cve.tracker.notification@gmail.com
+  SMTP_PASS=xqpprfeeyrcpqupn
+  SMTP_HOST=smtp.gmail.com
+  SMTP_PORT=587
+  SMTP_SECURE=false
    ```
 
 For the graders: we have given you the .env file in our canvas submission, you can skip 2 and 3 and just use that .env file.
@@ -58,13 +58,13 @@ If `OPENSEARCH_URL` is not set, the app automatically uses MongoDB. To enable Op
    ```sh
    curl "http://127.0.0.1:9200/_cluster/health?pretty"
    ```
-3. Add these variables to `.env`:
+3. Add these variables to `.env` if they are not there yet:
    ```env
    OPENSEARCH_URL=http://localhost:9200
    OPENSEARCH_LOG_INDEX=siem-log-analyses
    OPENSEARCH_CVE_INDEX=cve-posts
    GUEST_SESSION_SECRET=put-a-random-secret-here-16-chars-min
-   REDIS_URL=change this value to change the url Redis connects to, leaving it blank will default to http://localhost:6379
+   REDIS_URL=change this value to change the url Redis connects to, leaving it blank will default to local Redis (`redis://localhost:6379`)
    ```
 4. Restart the dev server (`npm run dev`).
 5. On `/logs`, Saved Logs should show `Searching via OpenSearch`. If you already had logs or CVEs saved in MongoDB, click **Sync to OpenSearch** on `/logs` and **Sync CVEs to OpenSearch** on `/`.
