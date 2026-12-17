@@ -103,7 +103,11 @@ export async function GET(request) {
       page,
       limit
     });
-    await logs_cache.set(redisKey, JSON.stringify({analyses, total, page:currentPage, limit:currentLimit, searchBackend, samplePayload:SAMPLE_LOG_PAYLOAD}))
+    try {
+      await logs_cache.set(redisKey, JSON.stringify({analyses, total, page:currentPage, limit:currentLimit, searchBackend, samplePayload:SAMPLE_LOG_PAYLOAD}))
+    } catch {
+      //ignore cache write errors
+    }
     return applyActorCookie(
       Response.json({
         analyses,
@@ -135,9 +139,11 @@ export async function POST(request) {
       payload,
       userId: actor.ownerId
     });
-    console.log("INGESTION COMPLETE")
-    await logs_cache.flushDb()
-    console.log("FLUSH AND ROUTE COMPLETE")
+    try {
+      await logs_cache.flushDb()
+    } catch {
+      //ignore cache flush errors
+    }
     return applyActorCookie(Response.json({analysis}, {status: 201}), actor);
   } catch (e) {
     return Response.json(
