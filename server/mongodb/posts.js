@@ -43,7 +43,8 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
    * it will then try to find a post that correlates to the cve using an index to accelerate search time, if one exists it will update the cve information of the post, otherwise it will wrap the cve in the post wrapper and store it as a post
    * It will return an object of the form
    * {
-   *  cves_found: int
+   *  starting_cve: startIndex (int)
+   *  largest_cve_found: int
    *  cve_updates: int, //note this includes updates that change nothing if the processed cve is the same as the one in the db, may change this to only count cves that actually got changed in the future
    *  cve_additions: int
    * }
@@ -196,7 +197,8 @@ export async function build_posts(cap = 0, startIndex = 0, prevArr = []){
     console.log(e)
   }
   return {
-    cves_found: i,
+    starting_cve: startIndex,
+    largest_cve_found: i,
     cves_added,
     cves_updated
   }

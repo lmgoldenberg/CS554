@@ -10,12 +10,13 @@ This app lets you:
 
 - Node.js 20+
 - MongoDB (running locally or via MongoDB Atlas)
-- Docker Desktop (optional, for local OpenSearch; without it, the app falls back to MongoDB)
+- Docker Desktop 
 
 ## Local Setup
 
 1. Install dependencies:
    ```sh
+   npm install 
    npm ci
    ```
 2. Create your `.env` file:
@@ -23,60 +24,33 @@ This app lets you:
    cp .env.example .env
    ```
 3. Fill in `.env`:
-   - Firebase config (`FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_*`), or run `npm run emulators` in another terminal for the local auth emulator.
-   - `MONGO_URL`: leave blank for local MongoDB (`mongodb://localhost:27017/`), or set your MongoDB Atlas connection string.
-   - `GUEST_SESSION_SECRET`: any random string (16+ characters) to sign guest log cookies.
-
-## Running the App
-
-1. Start the dev server:
-   ```sh
-   npm run dev
+  ```env
+  Firebase config (`FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_*`), or run `npm run emulators` in another terminal for the local auth emulator.
+  MONGO_URL=leave blank for local MongoDB (`mongodb://localhost:27017/`), or set your MongoDB Atlas connection string.
+  OPENSEARCH_URL= http://localhost:9200`
+  OPENSEARCH_LOG_INDEX=siem-log-analyses`
+  OPENSEARCH_CVE_INDEX=cve-posts`
+  GUEST_SESSION_SECRET=put-a-random-secret-here-16-chars-min`
+  SEED_USER_PASSWORD=make your own password and set it here, leave blank to skip creating a seed account.
+  SEED_ADMIN_PASSWORD=make your own password and set it here, leave blank to skip creating a seed user.
+  NVD_API_KEY=Your NIST NVD api key if you have one, leave blank if you do not have one, but will greatly accelerate NVD api queries. 
+  # Fill in for email notification system. The live site uses a Gmail account.
+  SMTP_FROM=
+  SMTP_USER=
+  SMTP_PASS=
+  SMTP_HOST=
+  SMTP_PORT=
+  SMTP_SECURE=
    ```
-2. Open:
-   - [http://localhost:3000](http://localhost:3000) to search CVEs
-   - [http://localhost:3000/logs](http://localhost:3000/logs) to run the sample inventory or upload a `.json` file (max 2 MB)
 
-## Admin Accounts
+For the graders: we have given you the .env file in our canvas submission, you can skip 2 and 3 and just use that .env file.
 
-New accounts are regular users. To make the first admin, sign in to the app once with that account, then run:
-```sh
-npm run set-role -- someone@example.com admin
-```
-This changes the database set in `.env`. After that, admins can change roles on the Admin page (`/admin`). Use `user` instead of `admin` to undo it.
+## OpenSearch, Redis, and Docker
 
-### Run Seed File
-
-```sh
-npm run seed
-```
-This adds about 6,000 CVEs from late 2021 (including Log4Shell), sample comments and a sample log. It usually takes under a minute, and it is safe to run again.
-
-It also makes two accounts you can sign in with, if their passwords are set in `.env`:
-
-| Email | Role | Password |
-|---|---|---|
-| `grader-admin@example.com` | Admin | `SEED_ADMIN_PASSWORD` |
-| `grader-user@example.com` | User | `SEED_USER_PASSWORD` |
-
-
-### Redis
-Redis is required to run this app, and must be installed seperately. Please start it by running either of the following commands in a new terminal. It has the envionment variable REDIS_URL, when left empty it defaults to local Redis (port 6379).
-
-```sh
-docker compose up -d redis
-```
-or, if Redis is installed on your machine:
-```sh
-redis-server
-```
-
-## OpenSearch Setup (Optional)
-
-If `OPENSEARCH_URL` is not set, the app automatically uses MongoDB. To enable OpenSearch locally with Docker:
+If `OPENSEARCH_URL` is not set, the app automatically uses MongoDB. To enable OpenSearch locally with Docker. This step is still required for Redis.
 
 1. Start Docker Desktop. (On Linux/WSL2, run `sudo sysctl -w vm.max_map_count=262144` first.)
-2. Start the OpenSearch container:
+2. Start the OpenSearch and Redis container:
    ```sh
    docker compose up -d
    ```
@@ -90,13 +64,51 @@ If `OPENSEARCH_URL` is not set, the app automatically uses MongoDB. To enable Op
    OPENSEARCH_LOG_INDEX=siem-log-analyses
    OPENSEARCH_CVE_INDEX=cve-posts
    GUEST_SESSION_SECRET=put-a-random-secret-here-16-chars-min
+   REDIS_URL=change this value to change the url Redis connects to, leaving it blank will default to http://localhost:6379
    ```
 4. Restart the dev server (`npm run dev`).
 5. On `/logs`, Saved Logs should show `Searching via OpenSearch`. If you already had logs or CVEs saved in MongoDB, click **Sync to OpenSearch** on `/logs` and **Sync CVEs to OpenSearch** on `/`.
-6. To stop OpenSearch:
+6. To stop OpenSearch and Redis:
    ```sh
    docker compose down
    ```
+
+
+## Run Seed File
+
+```sh
+npm run seed
+```
+This adds about 6,000 CVEs from late 2021 (including Log4Shell), sample comments and a sample log. It usually takes under a minute, and it is safe to run again.
+
+Want all 400000+ CVE's from the NVD database? Go to /server/seed.js, and replace line 4 with `console.log(await postFunctions.build_posts())`
+WARNING: This will take signifigantly longer to run, approximately 3h with an NVD API key. 
+
+It also makes two accounts you can sign in with, if their passwords are set in `.env`:
+
+| Email | Role | Password |
+|---|---|---|
+| `grader-admin@example.com` | Admin | `SEED_ADMIN_PASSWORD` |
+| `grader-user@example.com` | User | `SEED_USER_PASSWORD` |
+
+## Admin Accounts
+
+New accounts are regular users. To make the first admin, sign in to the app once with that account, then run:
+```sh
+npm run set-role -- someone@example.com admin
+```
+This changes the database set in `.env`. After that, admins can change roles on the Admin page (`/admin`). Use `user` instead of `admin` to undo it.
+
+## Running the App
+
+1. Start the dev server:
+   ```sh
+   npm run dev
+   ```
+2. Open:
+   - [http://localhost:3000](http://localhost:3000) to search CVEs
+   - [http://localhost:3000/logs](http://localhost:3000/logs) to run the sample inventory or upload a `.json` file (max 2 MB)
+
 
 ## Deploying to Ubuntu 24.04 (Lightsail + Docker OpenSearch)
 
@@ -104,10 +116,11 @@ If `OPENSEARCH_URL` is not set, the app automatically uses MongoDB. To enable Op
 2. In `.env`, set `OPENSEARCH_URL=http://localhost:9200`, `OPENSEARCH_LOG_INDEX=siem-log-analyses`, `OPENSEARCH_CVE_INDEX=cve-posts`, and a 16+ character `GUEST_SESSION_SECRET`, along with your Firebase and MongoDB credentials.
 3. Run `npm run build && npm start` (behind `pm2` + Nginx for HTTPS), then sync existing records from `/logs` and `/`.
 
+We are also currently deployed at the following URL: `https://cs554logtracker.duckdns.org/`
+
 ## Tests & Seed
 
 - Run tests (uses in-memory test doubles; Docker is not required):
   ```sh
   npm test
   ```
-- Seed the database: see [Run Seed File](#run-seed-file).
