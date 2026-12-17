@@ -31,8 +31,8 @@ This app lets you:
   OPENSEARCH_LOG_INDEX=siem-log-analyses`
   OPENSEARCH_CVE_INDEX=cve-posts`
   GUEST_SESSION_SECRET=put-a-random-secret-here-16-chars-min`
-  SEED_USER_PASSWORD=make your own password and set it here, leave blank to skip creating a seed account.
-  SEED_ADMIN_PASSWORD=make your own password and set it here, leave blank to skip creating a seed user.
+  SEED_USER_PASSWORD=cveUser@554
+  SEED_ADMIN_PASSWORD=cveAdmin@554
   NVD_API_KEY=Your NIST NVD api key if you have one, leave blank if you do not have one, but will greatly accelerate NVD api queries. 
   REDIS_URL=change this value to change the url Redis connects to, leaving it blank will default to local Redis (`redis://localhost:6379`)
   SMTP_FROM="CVE Tracker <cve.tracker.notification@gmail.com>"
