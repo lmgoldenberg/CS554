@@ -62,7 +62,8 @@ function readInitialLogUrlFilters() {
 }
 
 function syncLogUrlFilters({search, severity, kevOnly, sort, page, reportId = ''}) {
-  if (typeof window === 'undefined') return;
+  //an upload can finish after the user has left this page
+  if (typeof window === 'undefined' || window.location.pathname !== '/logs') return;
   const params = new URLSearchParams();
   if (search && search.trim()) params.set('q', search.trim());
   if (severity && severity !== 'All severities') params.set('severity', severity);
@@ -77,6 +78,11 @@ function syncLogUrlFilters({search, severity, kevOnly, sort, page, reportId = ''
 
 export default function LogIngestionDashboard() {
   const {currentUser, loadingUser} = useContext(AuthContext);
+  //a new key resets the page, so one user never sees another user's reports
+  return <Dashboard key={currentUser?.uid ?? 'guest'} currentUser={currentUser} loadingUser={loadingUser} />;
+}
+
+function Dashboard({currentUser, loadingUser}) {
 
   const [workspaceTab, setWorkspaceTab] = useState('browse');
   const [analyses, setAnalyses] = useState([]);

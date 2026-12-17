@@ -2,11 +2,20 @@
 
 import {useContext} from 'react';
 import Link from 'next/link';
+import {usePathname, useRouter} from 'next/navigation';
 import {AuthContext} from '@/context/AuthContext';
 import {doSignOut} from '@/firebase/FirebaseFunctions';
 
 export default function Navigation(){
   const {currentUser, isAdmin, loadingUser} = useContext(AuthContext)
+  const pathname = usePathname()
+  const router = useRouter()
+
+  async function handleSignOut(){
+    await doSignOut()
+    //the other account pages already send signed out users to the sign in page
+    if(pathname === '/logs') router.push('/')
+  }
 
   return (
     <nav className='navbar'>
@@ -19,7 +28,7 @@ export default function Navigation(){
               {isAdmin && <Link className='button' href='/admin'>Admin</Link>}
               <Link className='button' href='/watchlist'>My Watchlist</Link>
               <Link className='button' href='/account'>My Account</Link>
-              <button className='button' onClick={doSignOut}>Sign out</button>
+              <button className='button' onClick={handleSignOut}>Sign out</button>
             </>
           ) : (
             <>

@@ -5,14 +5,16 @@ import {users} from './mongoCollections.js';
 export async function sync_user({uid, email, name, email_verified}){
   // email_verified comes from the firebase token,, notifications only go to verified emails
   const now = new Date()
+  const username = name?.trim()
   const usersCollection = await users()
   //stops two sign ins at the same moment from creating the same user twice
   await usersCollection.createIndex({firebaseUid: 1}, {unique: true})
   const user = await usersCollection.findOneAndUpdate(
     {firebaseUid: uid},
     {
-      $set: {username: name?.trim() || 'Anonymous', email, emailVerified: email_verified === true, lastLoggedIn: now},
-      $setOnInsert: {role: 1, notificationEnabled: true, createdAt: now, lastUpdatedAt: now}
+      //a token without a name must not replace a name that is already saved
+      $set: {...(username && {username}), email, emailVerified: email_verified === true, lastLoggedIn: now},
+      $setOnInsert: {...(!username && {username: 'Anonymous'}), role: 1, notificationEnabled: true, createdAt: now, lastUpdatedAt: now}
     },
     {upsert: true, returnDocument: 'after'}
   )

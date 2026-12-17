@@ -3,7 +3,7 @@
 import { useContext, useState} from "react";
 import styles from "@/components/logs/LogIngestion.module.css";
 import { AuthContext } from "@/context/AuthContext";
-import { doChangePassword, getErrorMessage } from "@/firebase/FirebaseFunctions";
+import { doChangePassword, getErrorMessage, passwordHint } from "@/firebase/FirebaseFunctions";
 
 export default function ChangePassword() {
     const {currentUser} = useContext(AuthContext)
@@ -39,7 +39,8 @@ export default function ChangePassword() {
         {error && <p className='error' role='alert'>{error}</p>}
         <form onSubmit={handleChangePassword}>
             <label>Current password <input name='currentPassword' type='password' autoComplete='current-password' required /></label>
-            <label>New password <input name='newPasswordOne' type='password' autoComplete='new-password' required /></label>
+            <label>New password <input name='newPasswordOne' type='password' autoComplete='new-password' aria-describedby='passwordHint' required /></label>
+            <p id='passwordHint' className={styles.muted}>{passwordHint}</p>
             <label>Confirm new password <input name='newPasswordTwo' type='password' autoComplete='new-password' required /></label>
             <button type='submit' className='button primary'>Change password</button>
         </form>

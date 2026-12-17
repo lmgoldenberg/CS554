@@ -1,5 +1,5 @@
 import {adminAuth} from './firebaseAdmin.js';
-import {get_user_by_firebase_uid} from '../mongodb/users.js';
+import {get_user_by_firebase_uid, sync_user} from '../mongodb/users.js';
 
 //takes the Authorization header ("Bearer <idToken>") and returns the verified Firebase token
 export async function requireAuth(authorizationHeader){
@@ -16,12 +16,9 @@ export async function requireAuth(authorizationHeader){
 
 //returns the signed in user from our users collection
 export async function requireUser(authorizationHeader){
-  const {uid} = await requireAuth(authorizationHeader)
-  const user = await get_user_by_firebase_uid(uid)
-  if(user === null){
-    throw {status: 404, error: 'User not found'}
-  }
-  return user
+  const token = await requireAuth(authorizationHeader)
+  //someone signing in for the first time is not in our database yet, so add them
+  return await get_user_by_firebase_uid(token.uid) ?? await sync_user(token)
 }
 
 //same as requireUser, but only lets admins (role 0) through

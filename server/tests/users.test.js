@@ -71,13 +71,20 @@ test('unknown user returns null', async () => {
   assert.equal(await get_user_by_id('000000000000000000000000'), null)
 })
 
-test('requireUser returns the MongoDB user for a valid token', async () => {
-  const {uid, email, idToken} = await createTestUser('bob@test.com')
-  await assert.rejects(requireUser('Bearer ' + idToken), {status: 404})
+test('requireUser returns the MongoDB user, and adds them if they are new', async () => {
+  const {uid, idToken} = await createTestUser('bob@test.com')
+  const created = await requireUser('Bearer ' + idToken)
+  assert.equal(created.firebaseUid, uid)
+  assert.equal(created.role, 1)
 
-  const {_id} = await sync_user({uid, email})
   const user = await requireUser('Bearer ' + idToken)
-  assert.equal(user._id, _id)
+  assert.equal(user._id, created._id)
+})
+
+test('a token without a name keeps the saved name', async () => {
+  await sync_user(alice)
+  const {username} = await sync_user({...alice, name: undefined})
+  assert.equal(username, alice.name)
 })
 
 test('requireAdmin rejects regular users and accepts admins', async () => {

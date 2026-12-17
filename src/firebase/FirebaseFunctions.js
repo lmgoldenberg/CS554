@@ -29,8 +29,27 @@ function returnTo(path){
   return {url: window.location.origin +path}
 }
 
+// firebase checks these too, except for the rule about spaces
+const passwordRules = [
+  {name: 'at least 8 characters', pattern: /.{8}/},
+  {name: 'an uppercase letter', pattern: /[A-Z]/},
+  {name: 'a lowercase letter', pattern: /[a-z]/},
+  {name: 'a number', pattern: /[0-9]/},
+  // only the special characters that firebase accepts
+  {name: 'a special character', pattern: /[-^$*.[\]{}()?"!@#%&/\\,><':;|_~`]/}
+]
+
+export const passwordHint = 'At least 8 characters with an uppercase letter, a lowercase letter, a number and a special character like ! or ?. No spaces.'
+
+function checkPassword(password){
+  if(/\s/.test(password)) throw new Error('Password cannot contain spaces') // trime spaces
+  const missing = passwordRules.filter((rule) => !rule.pattern.test(password)).map((rule) => rule.name)
+  if(missing.length) throw new Error(`Password needs ${missing.join(', ')}`)
+}
+
 //firebase signs new users in right away, so sign them out to send them to the sign in page
 export async function doCreateUserWithEmailAndPassword(email, password, displayName){
+  checkPassword(password)
   await createUserWithEmailAndPassword(auth, email, password)
   await updateProfile(auth.currentUser, {displayName})
   await syncUser()
@@ -59,6 +78,7 @@ export async function doSignOut(){
 }
 
 export async function doChangePassword(email, oldPassword, newPassword) {
+  checkPassword(newPassword)
   const credential = EmailAuthProvider.credential(email, oldPassword)
   await reauthenticateWithCredential(auth.currentUser, credential)
   await updatePassword(auth.currentUser, newPassword)
@@ -112,13 +132,14 @@ const errorMessages = {
   'auth/wrong-password': 'Incorrect email or password',
   'auth/user-not-found': 'Incorrect email or password',
   'auth/email-already-in-use': 'An account with this email already exists',
-  'auth/weak-password': 'Password must be at least 6 characters',
+  'auth/weak-password': 'Password does not meet the requirements below',
   'auth/invalid-email': 'Please enter a valid email address',
   'auth/too-many-requests': 'Too many attempts, please try again later',
   'auth/network-request-failed': 'Could not reach the server, check your connection',
   'auth/popup-blocked': 'Allow pop-ups for this site to sign in with Google',
   'auth/account-exists-with-different-credential': 'An account with this email already exists, sign in with your password',
-  'auth/missing-email': 'Please enter your email address'
+  'auth/missing-email': 'Please enter your email address',
+  'auth/password-does-not-meet-requirements': 'Password does not meet the requirements below'
 }
 
 //turns a firebase error code into a message users can read
