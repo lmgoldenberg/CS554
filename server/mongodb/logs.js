@@ -197,6 +197,7 @@ export async function ingest_log_analysis({
   userId = null,
   fetchNvd = undefined
 }) {
+  console.log("CHECKPOINT 1")
   const ownerId = assertValidOwnerId(userId);
   const cleanName =
     typeof fileName === 'string' && fileName.trim()
@@ -208,6 +209,7 @@ export async function ingest_log_analysis({
 
   let catalog = await build_cve_catalog(allSoftwareNames);
   let analysis = analyzeLogs(validated, catalog);
+  console.log("CHECKPOINT 2")
 
   //query live NIST NVD by unique product name (pulling newest CVEs + CPE ranges and caching them into posts)
   const nvdLookup = { queried: 0, matched: 0, rateLimited: false };
@@ -228,6 +230,7 @@ export async function ingest_log_analysis({
         productNames.push(entry.software);
       }
     }
+  console.log("CHECKPOINT 3")
 
     const maxProductQueries = process.env.NVD_API_KEY?.trim() ? 25 : 4;
     const discoveredById = new Map();
@@ -245,6 +248,7 @@ export async function ingest_log_analysis({
         break;
       }
     }
+  console.log("CHECKPOINT 4")
 
     if (discoveredById.size > 0) {
       const cached = await cacheNvdMatchesInPosts([...discoveredById.values()]);
@@ -258,6 +262,7 @@ export async function ingest_log_analysis({
       nvdLookup.matched = Math.max(0, analysis.findings.length - beforeCount);
     }
   }
+  console.log("CHECKPOINT 5")
 
   const logsCollection = await logs();
   const doc = {
@@ -278,6 +283,7 @@ export async function ingest_log_analysis({
   if (!insertInfo.acknowledged || !insertInfo.insertedId) {
     throw { status: 500, error: 'Failed to store log analysis' };
   }
+  console.log("CHECKPOINT 6")
 
   const saved = serializeLogDoc({ ...doc, _id: insertInfo.insertedId });
   const opensearchResult = await indexLogAnalysis(saved);
@@ -287,6 +293,7 @@ export async function ingest_log_analysis({
     { _id: insertInfo.insertedId },
     { $set: { opensearch: opensearchResult } }
   );
+  console.log("CHECKPOINT 7")
 
   return saved;
 }

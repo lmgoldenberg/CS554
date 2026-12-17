@@ -61,7 +61,7 @@ It also makes two accounts you can sign in with, if their passwords are set in `
 
 
 ### Redis
-Redis is required to run this app, and must be installed seperately. Please start it by running either of the following command* in a new terminal. It has the envionment variable REDIS_URL, when left empty it defaults to local Redis (port 6379).
+Redis is required to run this app, and must be installed seperately. Please start it by running either of the following commands in a new terminal. It has the envionment variable REDIS_URL, when left empty it defaults to local Redis (port 6379).
 
 ```sh
 docker compose up -d redis

@@ -6,7 +6,7 @@ import xss from "xss"
 export async function POST(request){
   try{
     const decodedToken = await requireAuth(request.headers.get('authorization'))
-    let retval = await sync_user(decodedToken)//changing this from being a one-liner just so cache can be cleared
+    let retval = await sync_user(JSON.parse(xss(JSON.stringify(decodedToken)))) //convert to string, xss the entire thing, then convert it back to an object thing (i should honestly drop out and become a poet)
     //await users_cache.flushDb()
     return Response.json(retval)
   }catch(e){
