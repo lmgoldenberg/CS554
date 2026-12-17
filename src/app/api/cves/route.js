@@ -4,7 +4,8 @@ import {
   sync_cves_to_opensearch
 } from '@server/mongodb/posts.js';
 import {requireAdmin} from '@server/firebase/authHelpers.js';
-
+import xss from 'xss'
+import { posts_comments_cache } from '@server/redis/redis';
 export async function GET(request) {
   try {
     const {searchParams} = new URL(request.url);
@@ -15,12 +16,30 @@ export async function GET(request) {
     const sort = searchParams.get('sort') || '';
     const page = Number(searchParams.get('page') || 1);
     const limit = Number(searchParams.get('limit') || 18);
-
+    let redisKey = "cves:"+xss(search)+":"+xss(severity)+":"+xss(kevOnly)+":"+xss(minScore)+":"+xss(sort)+":"+page.toString()+":"+limit.toString()
+    let redisItem;
+    try{
+      let x = await posts_comments_cache.get(redisKey)
+      if(x !== "null"){
+        redisItem = JSON.parse(x)
+      }else{
+        redisItem = x
+      }
+    }catch{
+      redisItem = null
+    }
+    if(redisItem){
+      console.log("posts_comments_cache hit " + redisKey)
+      const openSearchStatus = await getCveOpenSearchStatus()
+      return Response.json({...redisItem, openSearchStatus})
+    }else{
+      console.log("posts_comments_cache miss " + redisKey)
+    }
     const [result, openSearchStatus] = await Promise.all([
-      search_cve_posts({search, severity, kevOnly, minScore, sort, page, limit}),
+      search_cve_posts({search: xss(search), severity: xss(severity), kevOnly: xss(kevOnly), minScore: xss(minScore), sort: xss(sort), page, limit}),/**page and limit are nums, so no xss */
       getCveOpenSearchStatus()
     ]);
-
+    await posts_comments_cache.set(redisKey, JSON.stringify(result))//intentionally only caching the reslt, since it doesnt make sense to cache opensearch status, we can apply 1h expiration here if wanted, for now im not
     return Response.json({...result, openSearchStatus});
   } catch (e) {
     return Response.json(
@@ -35,7 +54,7 @@ export async function POST(request) {
     await requireAdmin(request.headers.get('authorization'));
     const result = await sync_cves_to_opensearch();
     const status = await getCveOpenSearchStatus();
-
+    await posts_comments_cache.flushDb()
     if (!result.configured) {
       return Response.json(
         {error: result.reason || 'OPENSEARCH_URL is not configured', result, status},
