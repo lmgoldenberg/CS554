@@ -42,7 +42,7 @@ const passwordRules = [
 export const passwordHint = 'At least 8 characters with an uppercase letter, a lowercase letter, a number and a special character like ! or ?. No spaces.'
 
 function checkPassword(password){
-  if(/\s/.test(password)) throw new Error('Password cannot contain spaces')
+  if(/\s/.test(password)) throw new Error('Password cannot contain spaces') // trime spaces
   const missing = passwordRules.filter((rule) => !rule.pattern.test(password)).map((rule) => rule.name)
   if(missing.length) throw new Error(`Password needs ${missing.join(', ')}`)
 }
