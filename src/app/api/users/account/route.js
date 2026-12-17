@@ -21,7 +21,7 @@ export async function GET(request){
     // }
     const user = await requireUser(request.headers.get('authorization'))
     //await users_cache.set(redisKey,JSON.stringify(user))
-    return Response.json(JSON.parse(xss(JSON.stringify(user))))////WARNING: THIS CONVERTS DATES STORED FROM ISO DATE TYPE TO STRING, HOWEVER WE SHOULD PROTECT AGAINST XSS HERE
+    return Response.json(user)
   }catch(e){
     return Response.json({error: e.error ?? 'Error fetching user account'}, {status: e.status ?? 500})
   }
