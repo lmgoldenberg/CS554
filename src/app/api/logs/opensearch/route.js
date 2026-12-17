@@ -1,4 +1,5 @@
 import {getOpenSearchStatus, sync_logs_to_opensearch} from '@server/mongodb/logs.js';
+import {logs_cache} from '@server/redis/redis.js';
 import {applyActorCookie, assertSameOriginRequest, resolveLogActor} from '../_auth.js';
 
 export async function GET(request) {
@@ -30,6 +31,11 @@ export async function POST(request) {
       );
     }
     const result = await sync_logs_to_opensearch({userId: actor.ownerId});
+    try {
+      await logs_cache.flushDb();
+    } catch {
+      //ignore cache flush errors
+    }
     const status = await getOpenSearchStatus({userId: actor.ownerId});
 
     if (!result.configured) {
